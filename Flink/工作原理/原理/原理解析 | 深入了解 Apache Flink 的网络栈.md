@@ -171,3 +171,5 @@ RecordWriter 将 Record 序列化到本地的序列化缓冲区中，并将这�
 ## 6.结论
 
 了解 Result partition，批处理和流式计算的不同网络连接以及调度类型，Credit-Based 流量控制以及 Flink 网络栈内部的工作机理，有助于更好的理解网络栈相关的参数以及作业的行为。后续我们会推出更多 Flink 网络栈的相关内容，并深入更多细节，包括运维相关的监控指标(Metrics)，进一步的网络调优策略以及需要避免的常见错误等。
+
+> [A Deep-Dive into Flink's Network Stack](https://flink.apache.org/2019/06/05/a-deep-dive-into-flinks-network-stack/)

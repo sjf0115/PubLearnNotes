@@ -55,7 +55,7 @@ permalink: how-to-identify-the-source-of-backpressure
 - busyTimeMsPerSecond
 - backPressuredTimeMsPerSecond
 
-上述指标分别测量子任务在空闲、忙碌以及背压状态下每秒花费的平均时间（以毫秒为单位）。除了一些四舍五入的误差外，加起来应该是 1000ms/s。本质上，它们与 CPU 使用率指标等非常相似。
+上述指标分别测量子任务在空闲、忙碌以及背压状态下每秒花费的平均时间（以毫秒为单位）(这个子任务平均每秒有 xxxms 是在空闲、忙碌或者背压状态上)。除了一些四舍五入的误差外，加起来应该是 1000ms/s。本质上，它们与 CPU 使用率指标等非常相似。
 
 另一个重要的细节是这些指标是短时间内（几秒钟）平均的值，并且考虑了子任务线程内发生的一切：算子、函数、计时器、Checkpoint、记录序列化/反序列化、网络堆栈以及其他 Flink 内部开销。忙于触发计时器并产生结果的 WindowOperator 会报告为忙碌或者背压。在 CheckpointedFunction#snapshotState 调用中执行一些代价比较大的函数，例如，刷新内部缓冲区，也会报告为忙碌。
 
@@ -79,7 +79,7 @@ permalink: how-to-identify-the-source-of-backpressure
 
 ## 3. 可以用背压做什么？
 
-总的来说，这是一个复杂的话题，值得专门写一篇文章。在一定程度上，之前的[博文](Flink Network Stack Vol. 2: Monitoring, Metrics, and that Backpressure Thing)中已经解决了这个问题。简而言之，有两种处理背压的方法：添加更多资源（更多机器、更快的 CPU、更多 RAM、更好的网络、使用 SSD……）或者优化现有资源的使用（优化代码、调整配置、避免数据倾斜）。无论哪种情况，我们首先需要通过以下方式分析导致背压的原因：
+总的来说，这是一个复杂的话题，值得专门写一篇文章。在一定程度上，之前的[深入了解 Apache Flink 网络栈 II：监控、指标和处理背压](https://smartsi.blog.csdn.net/article/details/148833987)中已经解决了这个问题。简而言之，有两种处理背压的方法：添加更多资源（更多机器、更快的 CPU、更多 RAM、更好的网络、使用 SSD……）或者优化现有资源的使用（优化代码、调整配置、避免数据倾斜）。无论哪种情况，我们首先需要通过以下方式分析导致背压的原因：
 - 判断有没有背压。
 - 定位导致背压的子任务或者机器。
 - 深入分析代码的哪一部分导致背压以及哪些部分资源不够。

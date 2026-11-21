@@ -30,47 +30,9 @@ AgentScope Java 的 **Agent Skill（智能体技能包）** 机制正是为解�
 
 ---
 
-## 2. 核心设计理念：渐进式披露机制
+## 2. 核心特性-渐进式披露机制
 
-Agent Skill 最核心的设计是 **三阶段按需加载**：
-```
-第一阶段：元数据暴露（~100 tokens/Skill）
-    │
-    │  Agent 初始化时，只加载每个 Skill 的名称和 description
-    │  → 让 Agent 知道"我会什么"，但不知道"具体怎么做"
-    │
-    ▼
-用户提问："帮我分析一下这份销售数据"
-    │
-    ▼
-第二阶段：完整指令加载（< 5k tokens）
-    │
-    │  Agent 识别到需要 data_analysis Skill
-    │  → 调用 load_skill_through_path 加载完整指令
-    │  → 同时激活绑定的 Tool
-    │
-    ▼
-第三阶段：资源按需访问
-    │
-    │  执行过程中需要参考 API 文档或示例代码
-    │  → 再次调用 load_skill_through_path 加载特定资源文件
-    │  → 如路径错误，返回可用资源列表帮助 LLM 纠正
-    │
-    ▼
-完成任务
-```
-
-**为什么这很重要？** 假设你的 Agent 拥有 20 个 Skill，每个 Skill 的完整指令 + 资源共 5k tokens：
-- **传统方式**：一次性全部加载 → 100k tokens 的上下文 → 成本高、模型易混乱
-- **渐进式披露**：只加载用到的 Skill → 可能只需 5-10k tokens → 成本低、更精准
-
----
-
-## 3. 核心特性
-
-### 3.1 渐进式披露机制
-
-采用 **三阶段按需加载** 优化上下文: 初始化时仅加载元数据(~100 tokens/Skill) → AI 判断需要时加载完整指令(<5k tokens) → 按需访问资源文件。Tool 同样渐进式披露,仅在 Skill 激活时生效。
+采用 **三阶段按需加载** 优化上下文: 初始化时仅加载元数据(~100 tokens/Skill) → AI 判断需要时加载完整指令(<5k tokens) → 按需访问资源文件。Tool 同样渐进式披露，仅在 Skill 激活时生效。
 
 **工作流程:** 用户提问 → AI 识别相关 Skill → 调用 `load_skill_through_path` 工具加载内容并激活绑定的 Tool → 按需访问资源 → 完成任务
 
@@ -79,36 +41,15 @@ Agent Skill 最核心的设计是 **三阶段按需加载**：
 - `resourcePath` 是相对于 Skill 根目录的资源路径(如 `references/api-doc.md`)
 - 路径错误时会返回所有可用的资源路径列表,帮助 LLM 纠正
 
-### 3.2 适应性设计
+**为什么渐进式披露机制很重要？** 假设你的 Agent 拥有 20 个 Skill，每个 Skill 的完整指令 + 资源共 5k tokens：
+- **传统方式**：一次性全部加载 → 100k tokens 的上下文 → 成本高、模型易混乱
+- **渐进式披露**：只加载用到的 Skill → 可能只需 5-10k tokens → 成本低、更精准
 
-我们将 Skill 进行了进一步的抽象,使其的发现和内容加载不再依赖于文件系统,而是 LLM 通过 Tool 来发现和加载 Skill 的内容和资源。同时为了兼容已有的 Skill 生态与资源,Skill 的组织形式依旧按照文件系统的结构来组织它的内容和资源。
+## 3. Skill 介绍
 
-**像在文件系统里组织 Skill 目录一样组织 Skill 的内容和资源吧!**
+### 3.1 Skill 目录结构
 
-以 [Skill 结构](#skill-结构) 为例,这种目录结构的 Skill 在我们的系统中的表现形式就是:
-
-```java
-AgentSkill skill = AgentSkill.builder()
-    .name("data_analysis")
-    .description("Use this skill when analyzing data, calculating statistics, or generating reports")
-    .skillContent("# Data Analysis\n...")
-    .addResource("references/api-doc.md", "# API Reference\n...")
-    .addResource("references/best-practices.md", "# Best Practices\n...")
-    .addResource("examples/example1.java", "public class Example1 {\n...\n}")
-    .addResource("scripts/process.py", "def process(data): ...\n")
-    .build();
-```
-
-## 4. Skill 介绍
-
-### 4.1 Skill 结构
-
-Agent Skill 的设计不是把所有内容一次性塞进提示词，而是把技能拆成：
-- 一个入口文件 `SKILL.md`
-- 若干参考文档 `references/`
-- 若干示例 `examples/`
-- 若干可执行脚本 `scripts/`
-
+Agent Skill 的设计不是把所有内容一次性塞进提示词，而是把技能拆成：一个入口文件 `SKILL.md`、若干参考文档 `references/`、若干示例 `examples/`、若干可执行脚本 `scripts/`：
 ```
 skill-name/                      # Skill 根目录
 ├── SKILL.md                     # 必需：入口文件，包含 YAML frontmatter + 指令
@@ -121,7 +62,7 @@ skill-name/                      # Skill 根目录
     └── process.py
 ```
 
-### 4.2 SKILL.md 格式规范
+### 3.2 SKILL.md 格式规范
 
 `SKILL.md` 是入口，包含 YAML frontmatter 和正文指令：
 ```
@@ -192,11 +133,11 @@ metadata:
 - examples/sample.csv: 示例数据
 ```
 
-## 5. 如何创建 Skill
+## 4. 如何创建 Skill
 
-AgentScope Java 提供了 AgentSkill 类，创建方式很灵活。
+AgentScope Java 提供了 AgentSkill 类，创建方式很灵活。三种方式本质一样，选顺手的即可。实际项目中，更推荐把技能做成目录，用仓库加载，而不是全部内联在代码里。
 
-### 5.1 Builder 内联构建
+### 4.1 Builder 内联构建
 
 适合小技能或快速原型：
 ```java
@@ -214,9 +155,11 @@ AgentSkill skill = AgentSkill.builder()
         .source("custom")
         .build();
 ```
+> 完整代码： [AgentSkillBuilderExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/skills/create/AgentSkillBuilderExample.java)
 
-### 5.2 从 Markdown 创建
+### 4.2 从 Markdown 创建
 
+复用标准 SKILL.md 文本（如从 Git 仓库、配置中心拉取的内容）：
 ```java
 // 1. 一段带 YAML frontmatter 的 SKILL.md 文本
 String skillMd = """
@@ -243,9 +186,13 @@ Map<String, String> resources = Map.of(
 // 3. 解析创建
 AgentSkill skill = SkillUtil.createFrom(skillMd, resources, "markdown");
 ```
+`SkillUtil.createFrom` 会解析 frontmatter 中的 `name` / `description`，正文作为 `skillContent`，并把传入的 `resources` 合并进技能；缺少 `name` 或 `description` 会直接抛 `IllegalArgumentException`。
 
-### 5.3 直接构造函数
+> 完整代码：[AgentSkillMarkdownExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/skills/create/AgentSkillMarkdownExample.java)
 
+### 4.3 直接构造函数
+
+可以通过 AgentSkill 构造函数直接创建：
 ```java
 // 1. 四参构造：resources 允许为 null
 Map<String, String> resources = Map.of(
@@ -260,9 +207,9 @@ AgentSkill skill = new AgentSkill(
         "builtin"   // 可选 source
 );
 ```
-三种方式本质一样，选顺手的即可。实际项目中，更推荐把技能做成目录，用仓库加载，而不是全部内联在代码里。
+> 完整代码：[AgentSkillDirectExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/skills/create/AgentSkillDirectExample.java)
 
-## 6. 集成到 ReActAgent：SkillBox
+## 5. 集成到 ReActAgent：SkillBox
 
 技能创建好后，需要注册到 SkillBox，再交给 ReActAgent：
 ```java
@@ -296,7 +243,7 @@ ReActAgent agent = ReActAgent.builder()
 
 ---
 
-## 7. 让技能真正跑起来：代码执行与安全边界
+## 6. 让技能真正跑起来：代码执行与安全边界
 
 Skill 经常需要执行代码（Python 脚本、Shell 命令等）。AgentScope 提供了隔离的代码执行环境。使用 Builder 模式按需组合工具和配置：
 ```java
@@ -346,115 +293,145 @@ skillBox.codeExecution()
 
 > `includeFolders`/`includeExtensions` 与 `fileFilter()` 互斥，只能选一种方式。
 
-## 8. 技能仓库：让技能可管理、可复用
+## 7. 技能仓库：让技能可管理、可复用
 
 技能多了以后，需要仓库来统一管理。AgentScope Java 提供了统一的 AgentSkillRepository 接口，以及多种实现。
 
-### 8.1 文件系统存储
+### 7.1 文件系统存储
 
+FileSystemSkillRepository 是 AgentScope Java 中最轻量的技能仓库实现，没有外部依赖，直接读取本地目录：
 ```java
-// 创建仓库
-AgentSkillRepository repo = new FileSystemSkillRepository(Path.of("./skills"));
-// 保存 Skill
-repo.save(List.of(dataSkill, emailSkill), false);
-// 读取 Skill
-AgentSkill loaded = repo.getSkill("data_analysis");
-List<AgentSkill> allSkills = repo.getAllSkills();
-```
-
-Skill 会被保存为如下目录结构：
-```
-skills/
-├── data_analysis/
-│   ├── SKILL.md
-│   ├── references/
-│   │   └── formulas.md
-│   └── examples/
-│       └── sample.csv
-└── email_service/
-    └── SKILL.md
-```
-
-### 8.2 MySQL数据库存储
-
-```java
-// 使用简单构造函数（使用默认数据库/表名）
-DataSource dataSource = createDataSource();  // 你的数据源
-
-// 方式一：简单构造函数（使用默认数据库/表名）
-MysqlSkillRepository repo = new MysqlSkillRepository(dataSource, true, true);
-
-// 方式二：Builder 自定义配置
-MysqlSkillRepository repo = MysqlSkillRepository.builder(dataSource)
-        .databaseName("my_database")
-        .skillsTableName("my_skills")
-        .resourcesTableName("my_resources")
-        .createIfNotExist(true)   // 表不存在时自动创建
-        .writeable(true)          // 允许写入
-        .build();
-
-// 保存和读取
-repo.save(List.of(skill), false);
-AgentSkill loaded = repo.getSkill("data_analysis");
-```
-
-### 8.3 Git仓库 (只读)
-
-用于从 Git 仓库加载 Skills (只读)。支持 HTTPS 和 SSH。适合团队共享 Skills，支持自动同步。
-```java
-// 自动同步（默认）：每次读取时检查远端更新
-AgentSkillRepository repo = new GitSkillRepository(
-        "https://github.com/your-org/your-skills-repo.git");
-
+private static final Path SKILLS_DIR = Paths.get("agentscope/quickstart/src/main/resources/skills");
+// 1. 构建 FileSystemSkillRepository
+FileSystemSkillRepository repo = new FileSystemSkillRepository(SKILLS_DIR, false);
+// 2. 获取技能
 AgentSkill skill = repo.getSkill("data-analysis");
-List<AgentSkill> allSkills = repo.getAllSkills();
+```
+> 完整代码：[FileSystemSkillRepositoryExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/skills/repository/FileSystemSkillRepositoryExample.java)
 
-// 手动同步模式
-GitSkillRepository manualRepo = new GitSkillRepository(
-        "https://github.com/your-org/your-skills-repo.git",
-        false);  // 关闭自动同步
-
-// 需要时手动刷新
-manualRepo.sync();
+FileSystemSkillRepository 扫描 SKILLS_DIR 下的直接子目录（非递归），每个子目录代表一个技能，目录名即技能名。每个技能目录内必须有 `SKILL.md`，资源文件按 `SKILL.md` 中的相对路径存放。Skill 会被保存为如下目录结构：
+```
+skills/                          ← baseDir（路径由你指定）
+└── data-analysis/               ← 技能名 = 子目录名
+    ├── SKILL.md                 ← 必须存在
+    └── references/
+        └── formulas.md          ← 资源文件
 ```
 
-如果仓库中存在 `skills/` 子目录，会优先从该目录加载，否则使用仓库根目录。
+### 7.2 MySQL 数据库存储
 
-**同步机制**：
-- 默认每次读取都会做轻量化的远端引用检查
-- 仅当远端 HEAD 变化时才会执行 `git pull`
-- 可通过构造函数关闭自动同步，改为手动调用 `sync()`
-
-### 8.4 Classpath 仓库 (只读)
-
-用于从 classpath 资源中加载预打包的 Skills (只读)。自动兼容标准 JAR 和 Spring Boot Fat JAR。
+在你的 pom.xml 中，添加 MySQL 仓库专用模块的依赖：
+```xml
+<dependency>
+    <groupId>io.agentscope</groupId>
+    <artifactId>agentscope-extensions-skill-mysql-repository</artifactId>
+    <version>${agentscope.version}</version>
+</dependency>
+```
+使用 HikariDataSource 作为连接池，并通过构造函数直接创建仓库实例：
 ```java
-try (ClasspathSkillRepository repository = new ClasspathSkillRepository("skills")) {
-    AgentSkill skill = repository.getSkill("data-analysis");
-    List<AgentSkill> allSkills = repository.getAllSkills();
-} catch //...
+// 1. 构造 DataSource
+HikariDataSource ds = new HikariDataSource();
+// 默认创建到 agentscope 数据库下，自定义数据库无用
+ds.setJdbcUrl("jdbc:mysql://localhost:3306/agentscope");
+ds.setUsername("root");
+ds.setPassword("root");
+
+// 2. 构建 MysqlSkillRepository
+// 第二个参数 createIfNotExist = true，会自动创建数据库和表;
+MysqlSkillRepository repo = new MysqlSkillRepository(ds, true, true);
+
+// 3. 获取技能
+AgentSkill skill = repo.getSkill("data-analysis");
+```
+当 createIfNotExist = true 时，仓库会自动创建 `agentscope_skills`（技能主表）和 `agentscope_skill_resources`（资源附表）两张表：
+```sql
+CREATE TABLE IF NOT EXISTS agentscope_skills (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL UNIQUE,
+    description TEXT NOT NULL,
+    skill_content LONGTEXT NOT NULL,
+    source VARCHAR(255) NOT NULL,
+    metadata_json LONGTEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS agentscope_skill_resources (
+    id BIGINT NOT NULL,
+    resource_path VARCHAR(500) NOT NULL,
+    resource_content LONGTEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id, resource_path),
+    FOREIGN KEY (id) REFERENCES agentscope_skills(id) ON DELETE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+- agentscope_skills：技能主表；`name` 需要唯一；`skill_content` 存储完整的 `SKILL.md`。
+- agentscope_skill_resources：附加的资源文件（截图、模板等），通过 id 级联关联。
+
+如果不想使用默认的库名和表名，可以使用构建器模式 (Builder) 进行灵活配置：
+```
+MysqlSkillRepository repo = MysqlSkillRepository.builder(ds)
+      .databaseName("test")
+      .skillsTableName("skills")
+      .resourcesTableName("skill_resources")
+      .createIfNotExist(true)   // 表不存在时自动创建
+      .writeable(true)          // 允许写入
+      .build()
+```
+> 完整代码：[MysqlSkillRepositoryExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/skills/repository/MysqlSkillRepositoryExample.java)
+
+### 7.3 Git仓库 (只读)
+
+用于从 Git 仓库加载 Skills (只读)。支持 HTTPS 和 SSH。适合团队共享 Skills，支持自动同步。需要在你的 pom.xml 中添加 Git 仓库专用模块的依赖：
+```xml
+<dependency>
+    <groupId>io.agentscope</groupId>
+    <artifactId>agentscope-extensions-skill-git-repository</artifactId>
+    <version>${agentscope.version}</version>
+</dependency>
 ```
 
+通过如下方式直接创建仓库实例：
+```java
+private static final String repoUrl = "https://github.com/sjf0115/spring-ai-example.git";
+// 1. 构建 GitSkillRepository
+GitSkillRepository repo = new GitSkillRepository(repoUrl); // 自动同步模式（默认）每次读取时检查远端更新
+GitSkillRepository repo = new GitSkillRepository(repoUrl, false); // 手动同步模式：构造时关闭自动同步（第二个参数 false）
+// 2. 获取技能
+AgentSkill skill = repo.getSkill("data-analysis");
+```
+> 完整代码：[GitSkillRepositoryExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/skills/repository/GitSkillRepositoryExample.java)
+
+第二个参数 autoSync 默认为 true 表示每次 getSkill / getAllSkills 等读操作前，先执行 ls-remote 检查远端 HEAD；只有远端有更新时才真正 pull。空闲时几乎没有网络开销。适合技能更新频繁、对实时性有要求的场景。当 `autoSync = false` 时完全不自动同步。你需要在启动时或按计划手动调用 `repo.sync()` 来拉取最新技能。
+
+GitSkillRepository 对目录结构有明确的约定：如果仓库根目录存在 skills/ 文件夹，则优先从 skills/ 下扫描技能；否则直接扫描仓库根目录。推荐使用 `skills/` 子目录，让仓库本身可以容纳 README、CI 配置等其他内容，而不污染技能命名空间。以 data-analysis 技能为例，仓库结构应该长这样：
+```
+spring-ai-example/
+├── README.md
+└── skills/
+    └── data-analysis/
+        ├── SKILL.md          ← 你之前写好的技能定义
+        └── references/
+            └── formulas.md   ← 你之前写好的资源文件
+```
+> 每个技能目录以目录名作为技能名，SKILL.md 的 YAML frontmatter 中 name 字段应与目录名一致。
+
+### 7.4 Classpath 仓库 (只读)
+
+用于从 classpath 资源中加载预打包的 Skills (只读)：
+```java
+// 1. 构建 ClasspathSkillRepository
+ClasspathSkillRepository repository = new ClasspathSkillRepository("skills");
+// 2. 获取技能
+AgentSkill skill = repository.getSkill("data-analysis");
+```
 资源目录结构: `src/main/resources/skills/` 下放置多个 Skill 子目录,每个子目录包含 `SKILL.md`
 
-> 注意: `JarSkillRepositoryAdapter` 已废弃,请使用 `ClasspathSkillRepository`。
+> 完整代码：[ClasspathSkillRepositoryExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/skills/repository/ClasspathSkillRepositoryExample.java)
 
-### 8.5 Nacos 仓库 (只读)
-
-通过已构建的 `AiService`（或 Nacos 连接配置）从 Nacos 拉取或订阅 Skill，Agent 运行时从 Nacos 实时获取，支持变更订阅与自动感知，适合需要与 Nacos 保持同步的在线场景。
-
-```java
-// 使用已构建的 AiService 创建 Nacos 技能仓库
-try (NacosSkillRepository repository = new NacosSkillRepository(aiService, "namespace")) {
-    AgentSkill skill = repository.getSkill("data-analysis");
-    boolean exists = repository.skillExists("data-analysis");
-} catch //...
-```
-
-> 注意: 需引入 `agentscope-extensions-nacos-skill` 依赖
-
-
-## 9. 提示词注入：别让技能列表撑爆上下文
+## 8. 提示词注入：别让技能列表撑爆上下文
 
 SkillBox 在注入给 Agent 的系统提示词中，会为每个已注册的 Skill 生成一个 XML `<skill>` 条目，供 LLM 判断何时加载哪个 Skill：
 ```
@@ -473,7 +450,7 @@ SkillBox 在注入给 Agent 的系统提示词中，会为每个已注册的 Ski
 ```
 这意味着每注册一个技能，就有一段元数据进入提示词。技能多的时候，全部暴露会占用大量上下文。AgentScope 提供了多个控制手段。
 
-### 9.1 自定义 instruction 头部
+### 8.1 自定义 instruction 头部
 
 自定义 SkillBox 的技能说明头部可以替换默认说明头部，用你自己的话告诉模型“技能列表在哪、怎么用”。可以强调 `load_skill_through_path` 的调用说明。
 ```java
@@ -489,14 +466,14 @@ SkillBox skillBox = new SkillBox(toolkit, customInstruction);
 - 针对业务场景写更明确的触发指引；
 - 把“先判断是否需要技能，再加载”的流程写进 instruction，引导模型按需加载而不是一次性全看。
 
-### 9.2 只暴露核心 metadata
+### 8.2 只暴露核心 metadata
 
 默认可能暴露全部 metadata，关闭后可将提示词限制为只暴露 `name`、`description` 和 `skill-id`，减少提示词膨胀和不必要的元数据泄露：
 ```
 skillBox.setExposeAllSkillMetadata(false);
 ```
 
-### 9.3 自定义代码执行说明
+### 8.3 自定义代码执行说明
 
 开启代码执行后，默认会有一段说明告诉模型“脚本在哪、怎么执行”：
 ```java
@@ -512,13 +489,13 @@ skillBox.codeExecution()
 ```
 `codeExecutionInstruction` 允许你替换这段说明，所有 `%s` 占位符都会被替换为 `uploadDir` 的绝对路径。
 
-## 10. Tool 的渐进式披露
+## 9. Tool 的渐进式披露
 
 这是 Skill 系统最强大的特性——**将 Tool 与 Skill 绑定，实现按需激活**。避免预先注册所有 Tool 导致的上下文污染，仅在 Skill 被 LLM 使用时才传递相关 Tool。
 
 > **渐进式暴露的Tool的生命周期**: Tool 与 Skill 生命周期保持一致, Skill 激活后 Tool 在整个会话期间保持可用, 避免了旧机制中每轮对话后 Tool 失活导致的调用失败问题。
 
-### 10.1 为什么需要渐进式披露？
+### 9.1 为什么需要渐进式披露？
 
 传统方式下，所有 Tool 都预先注册到 Toolkit 中：
 ```java
@@ -535,7 +512,7 @@ toolkit.registerTool(new GitCommitTool());     // Git 操作
 - 决策困难：LLM 容易选错工具
 - 安全隐患：所有工具始终可用，无法按需管控
 
-### 10.2 Skill 绑定 Tool 实现按需激活
+### 9.2 Skill 绑定 Tool 实现按需激活
 
 ```java
 Toolkit toolkit = new Toolkit();
@@ -579,170 +556,37 @@ ReActAgent agent = ReActAgent.builder()
         .build();
 ```
 
-**执行流程**：
-
-```
-用户：分析这份销售数据
-    │
-    ▼
-Agent 看到 data_analysis Skill 的元数据
-    │
-    ▼
-Agent 调用 load_skill_through_path("data_analysis", "SKILL.md")
-    │
-    ▼
-data_analysis Skill 激活 → load_data Tool 自动暴露给 LLM
-    │
-    ▼
-Agent 调用 load_data Tool 加载数据 → 完成分析
-```
-
-**Tool 生命周期**：
-- Skill 激活后，绑定的 Tool 在整个会话期间保持可用
-- 避免了旧机制中每轮对话后 Tool 失活导致的调用失败问题
-
 ---
 
-## 11. 实战：构建数据分析 Agent
-
-以下示例展示了 Skill 系统的完整使用流程：
-
-```java
-public class SkillDemo {
-    public static void main(String[] args) {
-        // 1. 创建 Skill
-        AgentSkill dataSkill = AgentSkill.builder()
-                .name("data_analysis")
-                .description("""
-                        Use this skill when analyzing data, calculating statistics, \
-                        generating reports, or working with CSV/Excel files
-                        """)
-                .skillContent("""
-                        # 数据分析技能
-
-                        ## 功能概述
-                        提供数据清洗、统计分析、可视化报告生成。
-
-                        ## 使用方法
-                        1. 使用 load_data 工具加载数据文件
-                        2. 使用 analyze 工具进行统计分析
-                        3. 使用 generate_report 工具生成报告
-
-                        ## 可用资源
-                        - references/statistics-guide.md: 统计方法指南
-                        - examples/sample-sales.csv: 销售数据示例
-                        - scripts/visualize.py: 可视化脚本
-                        """)
-                .addResource("references/statistics-guide.md", """
-                        # 统计方法指南
-
-                        ## 描述性统计
-                        - 均值：数据的平均水平
-                        - 中位数：数据的中间值，不受异常值影响
-                        - 标准差：数据的离散程度
-
-                        ## 注意事项
-                        分析前务必检查数据缺失值。
-                        """)
-                .addResource("examples/sample-sales.csv", """
-                        month,sales,region
-                        2024-01,150000,East
-                        2024-02,180000,West
-                        2024-03,165000,East
-                        """)
-                .addResource("scripts/visualize.py", """
-                        import matplotlib.pyplot as plt
-                        def plot_sales(data):
-                            plt.plot(data['month'], data['sales'])
-                            plt.savefig('sales.png')
-                        """)
-                .build();
-
-        // 2. 创建 Toolkit 和 SkillBox
-        Toolkit toolkit = new Toolkit();
-        SkillBox skillBox = new SkillBox(toolkit);
-
-        // 3. 注册 Skill
-        skillBox.registerSkill(dataSkill);
-
-        // 4. 启用代码执行（让 Agent 能运行 scripts/visualize.py）
-        skillBox.codeExecution()
-                .withShell()
-                .withRead()
-                .withWrite()
-                .workDir("/tmp/agent-workspace")
-                .enable();
-
-        // 5. 持久化到文件系统（可选）
-        FileSystemSkillRepository repo = new FileSystemSkillRepository(Path.of("./skills"));
-        repo.save(List.of(dataSkill), false);
-
-        // 6. 创建 Agent
-        ReActAgent agent = ReActAgent.builder()
-                .name("DataAnalyst")
-                .sysPrompt("你是一位专业的数据分析师，擅长使用工具分析数据并生成洞察。")
-                .model(DashScopeChatModel.builder()
-                        .apiKey(System.getenv("DASHSCOPE_API_KEY"))
-                        .modelName("qwen3.6-plus")
-                        .build())
-                .toolkit(toolkit)
-                .skillBox(skillBox)
-                .memory(new InMemoryMemory())
-                .maxIters(15)
-                .build();
-
-        // 7. 调用
-        Msg response = agent.call(
-                Msg.builder()
-                        .role(MsgRole.USER)
-                        .textContent("分析 2024 年前三月的销售数据，找出增长趋势")
-                        .build()
-        ).block();
-
-        System.out.println(response.getTextContent());
-    }
-}
-```
-
-**执行流程**：
-
-```
-用户：分析 2024 年前三月的销售数据，找出增长趋势
-    │
-    ▼
-Agent 看到 data_analysis Skill 的 description
-    │
-    ▼
-调用 load_skill_through_path("data_analysis", "SKILL.md")
-    │
-    ▼
-加载完整指令 → 发现需要 load_data、analyze、generate_report 工具
-    │
-    ▼
-调用 load_data 加载 examples/sample-sales.csv
-    │
-    ▼
-分析数据：1月 15万 → 2月 18万 → 3月 16.5万，2月峰值，整体波动
-    │
-    ▼
-可选：调用 load_skill_through_path 加载 references/statistics-guide.md
-    │
-    ▼
-生成回答：包含数据趋势分析和业务建议
-```
-
----
-
-## 12. 总结
+## 10. 总结
 
 | 要点 | 内容 |
 |------|------|
 | **核心概念** | Agent Skill 是包含指令、元数据和资源的模块化能力包 |
 | **核心设计** | **渐进式披露**：元数据 → 完整指令 → 按需资源，三阶段加载 |
-| **创建方式** | Builder 模式（推荐）、Markdown 加载、直接构造 |
-| **集成方式** | 通过 `SkillBox` 注册到 ReActAgent |
-| **渐进式 Tool** | Tool 与 Skill 绑定，Skill 激活后才暴露 |
-| **代码执行** | `skillBox.codeExecution()` 提供隔离的 Shell/读写环境 |
-| **持久化** | 支持文件系统、MySQL、Git 三种存储方式 |
+| **关键标识** | `skillId = name + "_" + source`；仓库接口按 name 读写，运行时按 skillId 操作 |
+| **加载工具** | `load_skill_through_path(skillId, path)`；`path="SKILL.md"` 加载即激活；路径错误返回可用资源列表 |
+| **创建方式** | Builder（推荐）、`SkillUtil.createFrom`（Markdown）、构造函数（4 参缺省 source="custom" / 5 参显式 source） |
+| **集成方式** | `SkillBox` 注册到 ReActAgent，自动注册加载工具、Hook 与提示词 |
+| **能力绑定** | `registration()` 支持 `tool()`（@Tool 对象）/ `agentTool()` / `mcpClient()` / `subAgent()` 四种，Skill 激活后才暴露 |
+| **代码执行** | `skillBox.codeExecution()` 提供隔离的 Shell/读写环境；Shell 内置白名单、拼接拦截、审批回调、300s 超时 |
+| **提示词治理** | 自定义 instruction 头部、`setExposeAllSkillMetadata(false)`、自定义 `codeExecutionInstruction` |
+| **持久化** | 文件系统、MySQL、Git、Classpath |
 
 Agent Skill 让 Agent 的能力管理从"堆工具"进化为"装技能包"——按需加载、按需激活、按需执行。这是构建真正"博学而专注"的企业级 Agent 的基石。
+
+## 系列文章导航
+
+| 篇目 | 主题 |
+|------|------|
+| 一 | [AgentScope Java 入门 1：用 Java 构建生产级 AI 智能体的全新范式](https://smartsi.blog.csdn.net/article/details/158778778) |
+| 二 | [AgentScope Java 入门 2：Spring AI Alibaba 与 AgentScope 的定位与区别](https://smartsi.blog.csdn.net/article/details/160955593) |
+| 三 | [AgentScope Java 入门 3：如何安装 AgentScope](https://smartsi.blog.csdn.net/article/details/160694030) |
+| 四 | [AgentScope Java 入门 4：搭建第一个 ReAct 智能体](https://smartsi.blog.csdn.net/article/details/161203988) |
+| 五 | [AgentScope Java 入门 5：如何使用 DashScopeChatModel 集成百练模型](https://smartsi.blog.csdn.net/article/details/161300535) |
+| 六 | [AgentScope Java 入门 6：如何使用 OpenAIChatModel 集成兼容 OpenAI 协议模型](https://smartsi.blog.csdn.net/article/details/161324334) |
+| 七 | [AgentScope Java 入门 7：如何使用 OllamaChatModel 集成 Ollama 自托管平台](https://smartsi.blog.csdn.net/article/details/161335847) |
+| 八 | [AgentScope Java 入门 8：Tool 工具系统——让 Agent 真正"动手做事"](https://smartsi.blog.csdn.net/article/details/161359990) |
+| 九 | [AgentScope Java 入门 9：MCP 协议集成——连接无限工具生态](https://smartsi.blog.csdn.net/article/details/170775428) |
+| 十 | [AgentScope Java 入门 10：如何使用 Structured Output 让模型输出结构化数据](https://smartsi.blog.csdn.net/article/details/170821616) |
+| 十一 | [AgentScope Java 入门 11：如何使用 Agent Skills 模块化技能包与渐进式能力扩展](https://smartsi.blog.csdn.net/article/details/171161231) |

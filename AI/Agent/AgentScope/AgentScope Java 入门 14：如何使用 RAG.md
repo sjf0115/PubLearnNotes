@@ -42,12 +42,25 @@ AgentScope 的 RAG 模块由两个核心组件构成：
 
 AgentScope 支持多种类型的知识库实现：
 
-| 类型 | 实现类 | 文档管理 | 适用场景 |
-|------|--------|---------|---------|
-| **本地知识库** | `SimpleKnowledge` | 代码管理（Reader） | 开发测试、数据完全自主控制 |
-| **阿里云百炼** | `BailianKnowledge` | 百炼控制台 | 企业级、需重排序/查询改写/多轮对话 |
-| **Dify 知识库** | `DifyKnowledge` | Dify 控制台 | 多检索模式、重排序、元数据过滤 |
-| **RAGFlow** | `RAGFlowKnowledge` | RAGFlow 控制台 | 强大 OCR、知识图谱、多数据集 |
+| 类型 | 实现类 | 文档管理方式 | 核心优势 | 适用场景 |
+|------|--------|------------|---------|---------|
+| 本地知识库 | `SimpleKnowledge` | 代码管理（Reader） | 数据完全自主可控 | 开发测试、隐私数据 |
+| 阿里云百炼 | `BailianKnowledge` | 百炼控制台 | 混合检索 + 重排序 + 查询改写 | 企业级、多轮对话 |
+| Dify | `DifyKnowledge` | Dify 控制台 | 四种检索模式、元数据过滤 | 已有 Dify 平台 |
+| RAGFlow | `RAGFlowKnowledge` | RAGFlow 控制台 | 深度 OCR、知识图谱、多数据集 | 复杂 PDF、图谱增强 |
+
+```mermaid
+graph TB
+    A[知识库选型] --> B{需要本地部署?}
+    B -->|是| C[SimpleKnowledge + VectorStore]
+    B -->|否| D{已有 Dify/RAGFlow?}
+    D -->|Dify| E[DifyKnowledge]
+    D -->|RAGFlow| F[RAGFlowKnowledge]
+    D -->|阿里云生态| G[BailianKnowledge]
+    C --> H{数据量?}
+    H -->|小于10K文档| I[InMemoryStore]
+    H -->|生产环境| J[QdrantStore / ElasticsearchStore / PgVectorStore]
+```
 
 ### 2.2 集成模式
 
@@ -58,9 +71,28 @@ AgentScope 提供了两种将 RAG 集成到 Agent 的方式：
 | **Generic 模式** | 每次推理前自动检索并注入知识 | 简单，对任何 LLM 都有效 | 即使不需要也会检索，浪费 token |
 | **Agentic 模式** | Agent 自主决定何时调用检索工具 | 灵活，按需检索，更省 token | 需要模型具备较强的推理能力 |
 
+
+
+
 #### 2.2.1 Generic 模式：自动检索注入
 
-在 Generic 模式下，每次用户提问时，AgentScope 会自动从知识库检索相关文档，并将文档内容追加到用户消息中
+在 Generic 模式下，每次用户消息进入时，框架 **强制** 从知识库检索，将结果拼接到用户消息前面，然后才送入模型：
+```mermaid
+sequenceDiagram
+    participant User
+    participant Agent as ReActAgent
+    participant KB as Knowledge
+    participant LLM as Model
+
+    User->>Agent: "公司营收增长率是多少？"
+    Agent->>KB: retrieve("公司营收增长率是多少？")
+    KB-->>Agent: [相关文档片段1, 片段2, 片段3]
+    Note over Agent: 将文档拼接到用户消息前
+    Agent->>LLM: "参考资料: [文档内容...]\n用户问题: 公司营收增长率是多少？"
+    LLM-->>Agent: "根据资料，2024年营收增长率为15.3%..."
+    Agent-->>User: 最终回答
+```
+
 ```java
 ReActAgent agent = ReActAgent.builder()
     .name("助手")
@@ -78,18 +110,38 @@ ReActAgent agent = ReActAgent.builder()
     //.enableOnlyForUserQueries(true)  // 仅为用户消息检索
     .build();
 ```
-
-**工作原理**：
-- 用户发送查询
-- 知识库自动检索相关文档
-- 检索到的文档被添加到用户消息之前
-- Agent 处理增强后的消息并响应
+**核心特点**：Agent **不参与检索决策**，每次用户消息都会触发检索。对模型推理能力无要求，但会"浪费"token（即使问题不需要知识库也会检索）。
 
 **适用场景**：客服问答、文档助手、FAQ 系统——大多数查询都需要知识库支持的场景。
 
 #### 2.2.2 Agentic 模式：Agent 自主决定检索
 
 在 Agentic 模式下，Agent 将 `retrieve_knowledge` 作为一个工具来使用，自主判断是否需要检索：
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Agent as ReActAgent
+    participant Tool as retrieve_knowledge
+    participant KB as Knowledge
+    participant LLM as Model
+
+    User->>Agent: "你好"
+    Agent->>LLM: 推理
+    LLM-->>Agent: 直接回答（不调工具）
+    Agent-->>User: "你好！有什么可以帮你？"
+
+    User->>Agent: "公司营收增长率是多少？"
+    Agent->>LLM: 推理 → 决定调用工具
+    Agent->>Tool: retrieve_knowledge(query="公司营收增长率")
+    Tool->>KB: retrieve(...)
+    KB-->>Tool: 相关文档
+    Tool-->>Agent: 工具结果
+    Agent->>LLM: 基于文档生成回答
+    LLM-->>Agent: "根据资料，增长率为15.3%..."
+    Agent-->>User: 最终回答
+```
+
 ```java
 ReActAgent agent = ReActAgent.builder()
     .name("智能体")
@@ -107,13 +159,7 @@ ReActAgent agent = ReActAgent.builder()
             .build())
     .build();
 ```
-
-**工作原理：**
-- 用户发送查询
-- Agent 推理并决定是否检索知识
-- 如果需要，Agent 调用 `retrieve_knowledge(query="...")`
-- 检索到的文档作为工具结果返回
-- Agent 使用检索到的信息再次推理
+**核心特点**：按需检索，简单问题不会浪费 token。但依赖模型具备较强的工具调用判断能力（弱模型可能该检索时不检索）。
 
 **适用场景**：通用对话 Agent、闲聊 + 知识问答混合场景——避免对每个问题都进行检索浪费 token。
 

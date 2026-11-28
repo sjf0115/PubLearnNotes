@@ -212,6 +212,7 @@ public static class LoggingHook implements Hook {
     }
 }
 ```
+> 完整代码： [LoggingHookExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/hook/LoggingHookExample.java)
 
 ### 6.2 进阶示例：完整执行链路监控
 
@@ -261,6 +262,7 @@ public static class MonitoringHook implements Hook {
     }
 }
 ```
+> 完整代码： [MonitoringHookExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/hook/MonitoringHookExample.java)
 
 ### 6.3 高阶示例：动态修改输入消息
 
@@ -292,6 +294,8 @@ public static class PromptEnhancingHook implements Hook {
 - A/B 测试不同提示词策略
 - 根据用户等级动态调整 Agent 的行为风格
 - 在特定业务场景下注入领域知识
+
+> 完整代码： [PromptEnhancingHookExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/hook/PromptEnhancingHookExample.java)
 
 ### 6.4 安全示例：工具调用审批（人机协作）
 
@@ -340,6 +344,7 @@ public static class ToolApprovalHook implements Hook {
     }
 }
 ```
+> 完整代码： [ToolApprovalHookExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/hook/ToolApprovalHookExample.java)
 
 ### 6.5 错误处理示例：统一异常捕获
 
@@ -364,6 +369,7 @@ public static class ErrorHandlingHook implements Hook {
     }
 }
 ```
+> 完整代码： [ErrorHandlingHookExample](https://github.com/sjf0115/spring-ai-example/blob/main/agentscope/quickstart/src/main/java/com/example/hook/ErrorHandlingHookExample.java)
 
 ---
 
@@ -413,6 +419,7 @@ public Mono<T> onEvent(T event) {
     }).subscribeOn(Schedulers.boundedElastic());
 }
 ```
+
 ---
 
 ## 8. 总结

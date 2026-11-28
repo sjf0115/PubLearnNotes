@@ -1,38 +1,6 @@
 
----
 
-## 2. AgentScope RAG 架构全景
 
-### 2.1 核心组件
-
-AgentScope 的 RAG 模块由两个正交组件构成：
-
-| 组件 | 职责 | 类比 |
-|------|------|------|
-| **Reader** | 读取原始文档 → 切分为 Document 片段（Chunk） | 图书管理员（把大书拆成卡片） |
-| **Knowledge** | 存储 Embedding → 执行语义检索 → 返回相关文档 | 图书馆检索系统 |
-
-### 2.2 知识库类型选型
-
-```mermaid
-graph TB
-    A[知识库选型] --> B{需要本地部署?}
-    B -->|是| C[SimpleKnowledge + VectorStore]
-    B -->|否| D{已有 Dify/RAGFlow?}
-    D -->|Dify| E[DifyKnowledge]
-    D -->|RAGFlow| F[RAGFlowKnowledge]
-    D -->|阿里云生态| G[BailianKnowledge]
-    C --> H{数据量?}
-    H -->|小于10K文档| I[InMemoryStore]
-    H -->|生产环境| J[QdrantStore / ElasticsearchStore / PgVectorStore]
-```
-
-| 类型 | 实现类 | 文档管理方式 | 核心优势 | 适用场景 |
-|------|--------|------------|---------|---------|
-| 本地知识库 | `SimpleKnowledge` | 代码管理（Reader） | 数据完全自主可控 | 开发测试、隐私数据 |
-| 阿里云百炼 | `BailianKnowledge` | 百炼控制台 | 混合检索 + 重排序 + 查询改写 | 企业级、多轮对话 |
-| Dify | `DifyKnowledge` | Dify 控制台 | 四种检索模式、元数据过滤 | 已有 Dify 平台 |
-| RAGFlow | `RAGFlowKnowledge` | RAGFlow 控制台 | 深度 OCR、知识图谱、多数据集 | 复杂 PDF、图谱增强 |
 
 ### 2.3 两种集成模式
 
@@ -40,55 +8,17 @@ AgentScope 提供了两种将 RAG 接入 Agent 的方式，**理解其内部机�
 
 #### Generic 模式：自动检索注入
 
-每次用户消息进入时，框架**强制**从知识库检索，将结果拼接到用户消息前面，然后才送入模型：
 
-```mermaid
-sequenceDiagram
-    participant User
-    participant Agent as ReActAgent
-    participant KB as Knowledge
-    participant LLM as Model
 
-    User->>Agent: "公司营收增长率是多少？"
-    Agent->>KB: retrieve("公司营收增长率是多少？")
-    KB-->>Agent: [相关文档片段1, 片段2, 片段3]
-    Note over Agent: 将文档拼接到用户消息前
-    Agent->>LLM: "参考资料: [文档内容...]\n用户问题: 公司营收增长率是多少？"
-    LLM-->>Agent: "根据资料，2024年营收增长率为15.3%..."
-    Agent-->>User: 最终回答
-```
 
-**核心特点**：Agent **不参与检索决策**，每次用户消息都会触发检索。对模型推理能力无要求，但会"浪费"token（即使问题不需要知识库也会检索）。
 
 #### Agentic 模式：Agent 自主决定检索
 
 框架将 `retrieve_knowledge` 注册为一个工具，Agent 通过 ReAct 推理**自主判断**是否需要检索：
 
-```mermaid
-sequenceDiagram
-    participant User
-    participant Agent as ReActAgent
-    participant Tool as retrieve_knowledge
-    participant KB as Knowledge
-    participant LLM as Model
 
-    User->>Agent: "你好"
-    Agent->>LLM: 推理
-    LLM-->>Agent: 直接回答（不调工具）
-    Agent-->>User: "你好！有什么可以帮你？"
 
-    User->>Agent: "公司营收增长率是多少？"
-    Agent->>LLM: 推理 → 决定调用工具
-    Agent->>Tool: retrieve_knowledge(query="公司营收增长率")
-    Tool->>KB: retrieve(...)
-    KB-->>Tool: 相关文档
-    Tool-->>Agent: 工具结果
-    Agent->>LLM: 基于文档生成回答
-    LLM-->>Agent: "根据资料，增长率为15.3%..."
-    Agent-->>User: 最终回答
-```
 
-**核心特点**：按需检索，简单问题不会浪费 token。但依赖模型具备较强的工具调用判断能力（弱模型可能该检索时不检索）。
 
 #### 模式对比速查
 

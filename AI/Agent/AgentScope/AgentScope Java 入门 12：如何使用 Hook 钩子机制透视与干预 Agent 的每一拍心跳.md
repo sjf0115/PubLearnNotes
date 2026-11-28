@@ -1,7 +1,4 @@
-
-在前之前文章中，我们介绍了如何通过 `DashScopeChatModel` 集成百炼模型，以及如何利用 **思考模式** 窥探模型的推理过程。本篇我们将深入 AgentScope 最核心的设计特性之一——**Hook（钩子机制）**。
-
-如果说模型是 Agent 的"大脑"，那么 Hook 就是 AgentScope 框架的 **神经系统**：它让你能够监听 Agent 执行的每一个关键节点、捕获每一拍心跳、甚至在必要时直接干预决策。
+如果说模型是 Agent 的"大脑"，那么 Hook 就是 AgentScope 框架的 **神经系统**：它让你能够监听 Agent 执行的每一个关键节点、捕获每一拍心跳、甚至在必要时直接干预决策。本篇我们将深入 AgentScope 最核心的设计特性之一——**Hook（钩子机制）**。
 
 ---
 
@@ -23,7 +20,7 @@ Hook 的本质是 **事件驱动的扩展点**，用于在特定执行阶段监�
 
 ## 2. Hook 的核心设计
 
-AgentScope Java 使用 **统一事件模型**，所有 Hook 都需要实现 `onEvent(HookEvent)` 方法：
+AgentScope Java 使用 **统一事件模型**，所有 Hook 都实现同一个接口，通过单一方法接收全部事件：
 ```java
 public interface Hook {
     // 优先级：数字越小优先级越高（默认 100）
@@ -46,19 +43,45 @@ public interface Hook {
 AgentScope 目前提供 **12 种事件类型**，完整覆盖 Agent 从启动到结束的全生命周期：
 
 | 事件类型 | 触发时机 | 可修改 | 描述 | 核心用途 |
-| :------------- || :------------- | :------------- | :------------- | :-------------
-| `PreCallEvent` | Agent 调用前 | ✅ | Agent 开始处理之前（可修改输入消息） | 初始化监控、注入上下文 |
-| `PreReasoningEvent` | LLM 推理前 | ✅ | LLM 推理之前（可修改输入消息） | **动态修改输入消息、注入提示词** |
-| `ReasoningChunkEvent` | 推理流式期间 | ❌ | 流式推理的每个块（仅通知）| 实时展示思考过程（配合 enableThinking） |
-| `PostReasoningEvent` | LLM 推理完成后 | ✅ | LLM 推理完成之后（可修改推理结果） | 审查推理结果、修改工具调用决策 |
-| `PreActingEvent` | 工具执行前 | ✅ | 工具执行之前（可修改工具参数） | **参数校验、权限检查、人工审批** |
-| `ActingChunkEvent` | 工具流式期间 | ❌ | 工具执行进度块（仅通知）| 监控长耗时工具的实时进度 |
-| `PostActingEvent` | 工具执行完成后 | ✅ | 工具执行之后（可修改工具结果） | 结果处理、错误包装、数据脱敏 |
-| `PostCallEvent` | Agent 调用完成后 | ✅ | Agent 完成响应之后（可修改最终消息） | 最终回答加工、会话收尾 |
-| `PreSummaryEvent` | 摘要生成前 | ✅ | 达到最大迭代次数时，摘要生成之前 | 控制摘要行为 |
-| `PostSummaryEvent` | 摘要生成完成后 | ✅ | 摘要生成完成之后（可修改摘要结果）| 修改摘要结果 |
-| `SummaryChunkEvent` | 流式摘要的每个数据块 | ❌ | 摘要流式生成的每个块（仅通知） | 实时展示摘要进度 |
-| `ErrorEvent` | 发生错误时 | ❌ | 发生错误时（仅通知） | 统一异常捕获与告警 |
+| :------------- | :------------- | :------------- | :------------- | :-------------
+| `PreCallEvent` | Agent 调用前 | 是 | Agent 开始处理之前（可修改输入消息） | 修改用户原始输入、初始化监控、注入上下文 |
+| `PreReasoningEvent` | LLM 推理前 | 是 | LLM 推理之前（可修改输入消息） | **动态修改输入消息、注入提示词** |
+| `ReasoningChunkEvent` | 推理流式期间 | 否 | 流式推理的每个块（仅通知）| 实时展示思考过程（配合 enableThinking） |
+| `PostReasoningEvent` | LLM 推理完成后 | 是 | LLM 推理完成之后（可修改推理结果） | 审查推理结果、修改工具调用决策、HITL 暂停 |
+| `PreActingEvent` | 工具执行前 | 是 | 工具执行之前（可修改工具参数） | **参数校验、权限检查、人工审批** |
+| `ActingChunkEvent` | 工具流式期间 | 否 | 工具执行进度块（仅通知）| 监控长耗时工具的实时进度 |
+| `PostActingEvent` | 工具执行完成后 | 是 | 工具执行之后（可修改工具结果） | 结果处理、错误包装、数据脱敏 |
+| `PostCallEvent` | Agent 调用完成后 | 是 | Agent 完成响应之后（可修改最终消息） | 最终回答加工、会话收尾 |
+| `PreSummaryEvent` | 摘要生成前 | 是 | 达到最大迭代次数时，摘要生成之前 | 控制摘要行为 |
+| `PostSummaryEvent` | 摘要生成完成后 | 是 | 摘要生成完成之后（可修改摘要结果）| 修改摘要结果 |
+| `SummaryChunkEvent` | 流式摘要的每个数据块 | 否 | 摘要流式生成的每个块（仅通知） | 实时展示摘要进度 |
+| `ErrorEvent` | 发生错误时 | 否 | 发生错误时（仅通知） | 统一异常捕获与告警 |
+
+
+```mermaid
+graph TB
+    A[agent.call 开始] --> B[PreCallEvent]
+    B --> C[ReAct 循环]
+    C --> D[PreReasoningEvent]
+    D --> E[模型推理]
+    E --> F[ReasoningChunkEvent x N]
+    F --> G[PostReasoningEvent]
+    G --> H{需要调用工具?}
+    H -->|是| I[PreActingEvent]
+    I --> J[工具执行]
+    J --> K[ActingChunkEvent x N]
+    K --> L[PostActingEvent]
+    L --> C
+    H -->|否 达到最大迭代| M[PreSummaryEvent]
+    M --> N[摘要生成]
+    N --> O[PostSummaryEvent]
+    O --> P[PostCallEvent]
+    H -->|否 正常完成| P
+    P --> Q[返回最终 Msg]
+    C --> R[ErrorEvent]
+    R --> P
+```
+> ReAct 生命周期与事件触发点
 
 ## 4. 创建与使用 Hook
 
@@ -136,7 +159,7 @@ public class HighPriorityHook implements Hook {
     }
 }
 ```
-当多个 Hook 同时注册时，AgentScope 按照 **优先级数值从小到大** 的顺序执行。
+当多个 Hook 同时注册时，AgentScope 按照 **优先级数值从小到大** 的顺序执行：
 ```java
 ReActAgent agent = ReActAgent.builder()
         .name("Assistant")
@@ -176,14 +199,14 @@ Hook 优先级策略可以参考如下：
 
 最基础的用法——记录 Agent 的启动和结束：
 ```java
-public class LoggingHook implements Hook {
+public static class LoggingHook implements Hook {
     @Override
     public <T extends HookEvent> Mono<T> onEvent(T event) {
         if (event instanceof PreCallEvent e) {
             System.out.println("[日志] Agent 启动: " + e.getAgent().getName());
         }
         if (event instanceof PostCallEvent e) {
-            System.out.println("[日志] Agent 完成，耗时: " + e.getDuration() + "ms");
+            System.out.println("[日志] Agent 完成");
         }
         return Mono.just(event);
     }
@@ -194,48 +217,45 @@ public class LoggingHook implements Hook {
 
 结合项目中的实际代码，构建一个能追踪 Agent 完整生命周期的 Hook：
 ```java
-public class MonitoringHook implements Hook {
-    private final long startTime = System.currentTimeMillis();
-
+public static class MonitoringHook implements Hook {
     @Override
     public <T extends HookEvent> Mono<T> onEvent(T event) {
-        switch (event) {
-            case PreCallEvent e -> {
-                System.out.println("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-                System.out.println("🚀 [PreCall] Agent 启动: " + e.getAgent().getName());
+        if (event instanceof PreCallEvent preCall) {
+            // 1. Agent 调用前
+            System.out.println("[HOOK] PreCallEvent - Agent call started: " + preCall.getAgent().getName());
+        } else if (event instanceof PreReasoningEvent preReasoning) {
+            // 2. LLM 推理前
+            System.out.println("[HOOK] PreReasoningEvent - Agent reasoning started: " + preReasoning.getAgent().getName());
+        } else if (event instanceof ReasoningChunkEvent reasoningChunk) {
+            // 3. LL 推理流式期间
+            Msg chunk = reasoningChunk.getIncrementalChunk();
+            String text = chunk.getTextContent();
+            if (text != null && !text.isEmpty()) {
+                System.out.println("[HOOK] ReasoningChunkEvent - Agent reasoning chunk: " + text);
             }
-            case PreReasoningEvent e -> {
-                System.out.println("🧠 [PreReasoning] 开始第 " + e.getIteration() + " 轮推理");
-            }
-            case ReasoningChunkEvent e -> {
-                // 捕获流式思考内容（需模型开启 enableThinking）
-                Msg chunk = e.getIncrementalChunk();
-                // 实时输出思考片段...
-            }
-            case PreActingEvent e -> {
-                System.out.println("🔧 [PreActing] 准备调用工具: " + e.getToolUse().getName());
-                System.out.println("   参数: " + e.getToolUse().getInput());
-            }
-            case ActingChunkEvent e -> {
-                System.out.println("⏳ [ActingChunk] 工具执行中: " + e.getToolUse().getName());
-            }
-            case PostActingEvent e -> {
-                ToolResultBlock result = e.getToolResult();
-                System.out.println("✅ [PostActing] 工具执行完成: " + e.getToolUse().getName());
-                System.out.println("   结果: " + result.getOutput());
-            }
-            case PostReasoningEvent e -> {
-                System.out.println("📝 [PostReasoning] 推理完成");
-            }
-            case PostCallEvent e -> {
-                long duration = System.currentTimeMillis() - startTime;
-                System.out.println("🏁 [PostCall] Agent 执行完成，总耗时: " + duration + "ms");
-                System.out.println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
-            }
-            case ErrorEvent e -> {
-                System.err.println("❌ [Error] 发生错误: " + e.getError().getMessage());
-            }
-            default -> {}
+        } else if (event instanceof PostReasoningEvent postReasoning) {
+            // 4. LLM 推理完成后
+            System.out.println("[HOOK] PostReasoningEvent - Agent reasoning finished: " + postReasoning.getAgent().getName());
+        } else if (event instanceof PreActingEvent preActing) {
+            // 5. 工具执行前
+            String toolName = preActing.getToolUse().getName();
+            Map<String, Object> input = preActing.getToolUse().getInput();
+            System.out.println("[HOOK] PreActingEvent - Tool acting started: " + toolName + ", Input: " + input);
+        } else if (event instanceof ActingChunkEvent actingChunk) {
+            // 6. 工具流式期间
+            ToolResultBlock chunk = actingChunk.getChunk();
+            String toolName = actingChunk.getToolUse().getName();
+            String output = chunk.getOutput().isEmpty() ? "" : chunk.getOutput().get(0).toString();
+            System.out.println("[HOOK] ActingChunkEvent - Tool acting chunk: " + toolName + ", Progress: " + output);
+        } else if (event instanceof PostActingEvent postActing) {
+            // 7. 工具执行完成后
+            ToolResultBlock result = postActing.getToolResult();
+            String toolName = postActing.getToolUse().getName();
+            String output = result.getOutput().isEmpty() ? "" : result.getOutput().get(0).toString();
+            System.out.println("[HOOK] PostActingEvent - Tool acting finished: " + toolName + ", Result: " + output);
+        } else if (event instanceof PostCallEvent postCall) {
+            // 8. PostCallEvent
+            System.out.println("[HOOK] PostCallEvent - Agent call finished: " + postCall.getAgent().getName());
         }
         return Mono.just(event);
     }
@@ -246,8 +266,7 @@ public class MonitoringHook implements Hook {
 
 某些事件是 **可修改** 的，这意味着你可以直接干预 Agent 的行为。以下示例在每次推理前自动注入"逐步思考"的系统提示：
 ```java
-public class PromptEnhancingHook implements Hook {
-
+public static class PromptEnhancingHook implements Hook {
     @Override
     public <T extends HookEvent> Mono<T> onEvent(T event) {
         if (event instanceof PreReasoningEvent e) {
@@ -278,66 +297,68 @@ public class PromptEnhancingHook implements Hook {
 
 在生产环境中，某些敏感工具（如转账、删除数据）需要人工确认后才能执行：
 ```java
-public class ToolApprovalHook implements Hook {
-
-    private static final Set<String> SENSITIVE_TOOLS = Set.of(
-            "transfer_money", "delete_user", "update_database"
-    );
-
+public static class ToolApprovalHook implements Hook {
     @Override
     public <T extends HookEvent> Mono<T> onEvent(T event) {
-        if (event instanceof PreActingEvent e) {
-            String toolName = e.getToolUse().getName();
-
-            if (SENSITIVE_TOOLS.contains(toolName)) {
-                String input = e.getToolUse().getInput();
-                System.out.println("⚠️ 敏感操作待审批！");
-                System.out.println("工具: " + toolName);
-                System.out.println("参数: " + input);
-                System.out.print("是否执行？(y/n): ");
-
-                Scanner scanner = new Scanner(System.in);
-                String decision = scanner.nextLine().trim().toLowerCase();
-
-                if (!"y".equals(decision)) {
-                    // 拒绝执行：将工具结果修改为空，Agent 会收到"操作被拒绝"的反馈
-                    e.setToolResult(ToolResultBlock.builder()
-                            .name(toolName)
-                            .output(List.of(TextBlock.builder()
-                                    .text("操作被管理员拒绝")
-                                    .build()))
-                            .build());
-                }
-            }
+        // 只关心「工具执行前」事件，其它事件原样放行
+        if (!(event instanceof PreActingEvent e)) {
+            return Mono.just(event);
         }
-        return Mono.just(event);
+        String toolName = e.getToolUse().getName();
+        if (!SENSITIVE_TOOLS.contains(toolName)) {
+            return Mono.just(event); // 非敏感工具直接放行
+        }
+        // 控制台交互是阻塞 IO，放到 boundedElastic 线程，避免阻塞 Reactor 事件循环
+        return Mono.<T>fromRunnable(() -> askApproval(e))
+                .subscribeOn(Schedulers.boundedElastic())
+                .thenReturn(event);
+    }
+
+    private void askApproval(PreActingEvent e) {
+        ToolUseBlock call = e.getToolUse();
+        String toolName = call.getName();
+        Map<String, Object> input = call.getInput();
+
+        System.out.println("⚠️ 敏感操作待审批！");
+        System.out.println("工具: " + toolName);
+        System.out.println("参数: " + input);
+        System.out.print("是否执行？(y/n): ");
+
+        String decision = SCANNER.nextLine().trim().toLowerCase();
+        if ("y".equals(decision)) {
+            // 批准：不改写工具调用，敏感工具将照常执行
+            System.out.println("已批准，继续执行 " + toolName + "。");
+        } else {
+            // 拒绝：把本次调用重定向到 approval_denied（保持 id 不变），敏感工具将不会被执行
+            e.setToolUse(ToolUseBlock.builder()
+                    .id(call.getId())
+                    .name(DENIED_TOOL)
+                    .input(Map.of("reason", "管理员拒绝执行 " + toolName))
+                    .build());
+            System.out.println("已拒绝，敏感工具不会执行。");
+        }
     }
 }
 ```
 
 ### 6.5 错误处理示例：统一异常捕获
 
+错误处理 Hook 观测 ErrorEvent，记录日志 + 告警：
 ```java
-public class ErrorHandlingHook implements Hook {
-
-    private final AlertService alertService;  // 你的告警服务
-
-    public ErrorHandlingHook(AlertService alertService) {
-        this.alertService = alertService;
-    }
-
+public static class ErrorHandlingHook implements Hook {
     @Override
     public <T extends HookEvent> Mono<T> onEvent(T event) {
         if (event instanceof ErrorEvent e) {
             String agentName = e.getAgent().getName();
             Throwable error = e.getError();
-
-            // 记录详细错误日志
-            System.err.println("Agent [" + agentName + "] 执行异常:");
-            error.printStackTrace();
-
-            // 发送告警
-            alertService.sendAlert(agentName, error.getMessage());
+            System.err.println("❌ Agent [" + agentName + "] 执行异常");
+            System.err.println("   异常类型: " + error.getClass().getName());
+            System.err.println("   异常信息: " + error.getMessage());
+            // 记录详细堆栈，便于定位问题
+            error.printStackTrace(System.err);
+            // 模拟发送告警（实际可对接钉钉 / 企业微信 / Prometheus 等）
+            // alertService.sendAlert(agentName, error);
+            System.err.println("   已触发告警通知（示例）。");
         }
         return Mono.just(event);
     }
@@ -408,3 +429,20 @@ Hook 是 AgentScope Java 实现 **透明度和可控性** 的核心机制，关�
 | **线程安全** | Agent 实例不可并发使用，每个请求独立创建 |
 
 Hook 让 Agent 从"黑盒"变成了"白盒"——你不仅能看到它在做什么，还能在关键时刻伸手干预。
+
+## 系列文章导航
+
+| 篇目 | 主题 |
+|------|------|
+| 一 | [AgentScope Java 入门 1：用 Java 构建生产级 AI 智能体的全新范式](https://smartsi.blog.csdn.net/article/details/158778778) |
+| 二 | [AgentScope Java 入门 2：Spring AI Alibaba 与 AgentScope 的定位与区别](https://smartsi.blog.csdn.net/article/details/160955593) |
+| 三 | [AgentScope Java 入门 3：如何安装 AgentScope](https://smartsi.blog.csdn.net/article/details/160694030) |
+| 四 | [AgentScope Java 入门 4：搭建第一个 ReAct 智能体](https://smartsi.blog.csdn.net/article/details/161203988) |
+| 五 | [AgentScope Java 入门 5：如何使用 DashScopeChatModel 集成百练模型](https://smartsi.blog.csdn.net/article/details/161300535) |
+| 六 | [AgentScope Java 入门 6：如何使用 OpenAIChatModel 集成兼容 OpenAI 协议模型](https://smartsi.blog.csdn.net/article/details/161324334) |
+| 七 | [AgentScope Java 入门 7：如何使用 OllamaChatModel 集成 Ollama 自托管平台](https://smartsi.blog.csdn.net/article/details/161335847) |
+| 八 | [AgentScope Java 入门 8：Tool 工具系统——让 Agent 真正"动手做事"](https://smartsi.blog.csdn.net/article/details/161359990) |
+| 九 | [AgentScope Java 入门 9：MCP 协议集成——连接无限工具生态](https://smartsi.blog.csdn.net/article/details/170775428) |
+| 十 | [AgentScope Java 入门 10：如何使用 Structured Output 让模型输出结构化数据](https://smartsi.blog.csdn.net/article/details/170821616) |
+| 十一 | [AgentScope Java 入门 11：如何使用 Agent Skills 模块化技能包与渐进式能力扩展](https://smartsi.blog.csdn.net/article/details/171161231) |
+| 十二 | [AgentScope Java 入门 12：如何使用 Hook 钩子机制透视与干预 Agent 的每一拍心跳](https://smartsi.blog.csdn.net/article/details/171552637)|

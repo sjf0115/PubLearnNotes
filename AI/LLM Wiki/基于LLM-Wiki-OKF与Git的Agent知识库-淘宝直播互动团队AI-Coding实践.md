@@ -4,13 +4,11 @@
 
 ---
 
-![图片](https://mmbiz.qpic.cn/mmbiz_gif/33P2FdAnju8wR6tAicOeT6zeXrYH5MAzz2tSeQeje01Wib7IrWTbaIDF3I7NiaH4wV9FNQqiaQTiawcriaQtZjF3pAbg/640?wx_fmt=gif&wxfrom=5&wx_lazy=1&tp=webp#imgIndex=0)
-
 本文介绍了淘宝直播互动团队在 AI 生码实践中构建的 Agent 知识库方案 LiveX Wiki。针对传统 RAG 向量知识库在复杂业务编码中存在的知识碎片化、相关性低等瓶颈，团队融合 LLM Wiki 编纂业务理解、OKF 思想组织知识表达、Git 管理版本迭代，按“域—场景—知识”三层结构将跨端跨仓的业务经验显式沉淀为机器可解析的上下文。该方案通过层次索引与 Agentic Search 结合实现按需消费与回源核验，并借助 LLM 和 Git 完成知识的自动更新与工程治理。评测表明，LiveX Wiki 端到端生码平均得分较无知识库提升 39.15%，较 RAG 方案提升 30.1%，线上仓库定位准确率从 60% 升至 90%，有效弥合了通用 Coding Agent 与真实业务需求间的认知鸿沟。
 
 ![图片](https://mmbiz.qpic.cn/mmbiz_png/33P2FdAnju9ktXcOebovS1SbeNE5Nc6ROCUABskFSIhpDnV6snAu0BaEwUuywlUnf5dkQLtKUpwOmg9WlYwOWw/640?wx_fmt=other&wxfrom=5&wx_lazy=1&wx_co=1&tp=webp#imgIndex=1)
 
-写在前面
+## 1. 写在前面
 
 ![](https://mmbiz.qpic.cn/mmbiz_png/DthwRd8vvp39K7ToicV50q7s3peRib1slkds6GyQ5RbWSKH84JW78lnHvMQT4GCedxNHCic4lgb7dvMD1PFQXE1ibVe15IibjmricavJdbPbhNW5Y/640?wx_fmt=png&from=appmsg)
 
@@ -24,24 +22,20 @@ Coding Agent 在复杂业务中的落地，既取决于模型的编程能力，�
 
 ![](https://mmbiz.qpic.cn/sz_mmbiz_png/DthwRd8vvp2OT0peia0bSUTRYlibFVtC5pBoVSJXtsVMED44z6SuPUfwXfkMebdwGbJ0tSjM7vEIW6zZMCRZVb1obwCribRMTy3WgzQWiaSSHNo/640?wx_fmt=png&from=appmsg)
 
-```
-![](https://mmbiz.qpic.cn/mmbiz_png/33P2FdAnju8PWonAvnSfAGMpeE3YoiaMheQKuLem4UiaZ7XfZBWlxAE6V7h1gWKibiaTgJFYhic2cK9icSpiaS9raEyOA/640?wx_fmt=png&from=appmsg)
+## 2. 背景：Coding Agent 离写对业务代码有多远
 
-背景：Coding Agent 离写对业务代码有多远
-```
-
-▐**2.1 现象**
+### 2.1 现象
 
 给通用 Coding Agent 一个明确的函数签名、一段局部逻辑或一组测试，它通常能够较快进入实现。但在复杂业务场景中，需求往往跨仓跨端，涉及到大量业务术语黑话，并可能关联复杂的配置与实验设计，这些东西只能依赖人去整理输入给AI。直接给通用 Coding Agent提供原始 prd 而无任何其他背景信息补充最终，最终产出的方案和代码往往是不可用的状态。
 
 这反馈在团队AI效能上的直观表现就是AI代码采纳率低，对话轮次和返工频次高，需求代码交付周期提效不明显。
 
-▐**2.2 难点痛点**
+### 2.2 难点痛点
 
 1. 上下文完备度： 隐性规则、历史兼容要求和跨仓跨端依赖分散在代码、配置和人的经验里，难以靠需求与文档完整覆盖，导致代码满足了表面需求，却漏掉实际业务约束，Agent 和人之间有着一层天然的信息差与“认知gap”。
 2. 上下文准确性： Agent 缺少判断哪些信息有歧义、哪些结论需要查证，以及何时查代码、何时问人的可靠依据。猜着写会增加返工，频繁确认又会让协商成本抵消提效，因此供给上下文的准确度直接决定了Agent 代码生成能效。
 
-▐**2.3 RAG 向量知识库在业务编码中的局限**
+### 2.3 RAG 向量知识库在业务编码中的局限
 
 ![](https://mmbiz.qpic.cn/sz_mmbiz_png/DthwRd8vvp0qfQ9y30bQyCIP58glQrfXh6lQqlF8Gm5deQF8GpeL64ic6AiaicY7qwmzjp7UeibctvBvZTia5VZNcp00E9y9icCtGgblZe2vRYy4A/640?wx_fmt=png&from=appmsg)
 
@@ -60,7 +54,7 @@ Coding Agent 在复杂业务中的落地，既取决于模型的编程能力，�
 
 这些问题来自当时的知识组织与消费方式，并不意味着所有 RAG 方案都有相同限制。对我们而言，问题已经从“能不能搜到知识”，转向“能不能按业务结构理解知识”。
 
-▐**2.4 从第一性原理讨论 Agent 需要什么样的知识库**
+### 2.4 从第一性原理讨论 Agent 需要什么样的知识库
 
 ![](https://mmbiz.qpic.cn/mmbiz_png/DthwRd8vvp3AEbibYLpehpByUxlT3G44iaptxUVN4mJicXVugFSD7pUJia8nOgsTm0TBicoEIgUMfZZJjMmbibUI7bok7j4lxyPkQXDwfepl9Sjj8/640?wx_fmt=png&from=appmsg)
 
@@ -75,15 +69,13 @@ Coding Agent 在复杂业务中的落地，既取决于模型的编程能力，�
 
 四条约束合起来，把“知识库怎么建”归结为一个问题：知识应该以什么形态，被机器理解、按需获取、逐项核验、持续更新。 这也是后文审视知识库方案设计的统一标尺。
 
-![](https://mmbiz.qpic.cn/mmbiz_png/33P2FdAnju8PWonAvnSfAGMpeE3YoiaMh4VoKj8BNXvBKD7gmWMIVHVCTFwpicOzsEO86cHYQfhz705RmljnolKA/640?wx_fmt=png&from=appmsg)
-
-LiveX Wiki 的技术选型与设计取舍
+## 3. LiveX Wiki 的技术选型与设计取舍
 
 ![](https://mmbiz.qpic.cn/sz_mmbiz_png/DthwRd8vvp0OicdACOfibBU0Y1kfdGWWK4xJ3QqlicJvCLE4wsb4SsJn5Yu3cXRV4Ss24Ye7XptfyT0ib8BMvwWbTVia5WnEhGSexOrekaB8QpEc/640?wx_fmt=png&from=appmsg)
 
 上一章的四条约束，最终指向同一个工程问题：如何把分散、变化的业务事实，持续转化为 Agent 可使用的上下文。我们沿知识从形成到复用的全过程，将选型拆为知识建模、知识生产、知识消费、知识迭代四个维度，分别回答“如何组织理解”“如何建立可信知识”“如何用于当前任务”“如何跟上业务变化”。选型既要考虑单次任务的交付质量，也要考虑调查成果能否复用，以及团队能否承担长期维护成本。
 
-▐**3.1 知识建模：以业务场景承载完整理解**
+### 3.1 知识建模：以业务场景承载完整理解
 
 我们首先要确定，什么知识值得作为一个整体留下来。自由文档便于记录，但身份、边界与引用往往依赖读者自行理解；按类、方法拆分的知识容易定位到代码，却难以直接表达跨端、跨仓的业务行为。Ontology 将对象、属性、关系与动作显式建模，提供了更强的语义约束，也意味着需要界定更大的建模与维护范围。
 
@@ -97,7 +89,7 @@ LiveX Wiki 选择以业务场景作为核心知识单元，以域明确归属，
 
 我们愿意在场景边界和关系准确性上投入，优先保证一项业务行为能够被完整理解、独立核验和明确归责。当前阶段并不需要把所有业务对象及操作都纳入统一运行模型；保留足够的语义结构，同时控制建模范围，更符合知识导航的目标。代价是场景划分仍需业务判断，无法仅靠文件目录或代码结构自动完成。
 
-▐**3.2 知识生产：让业务语义成为可复用的知识**
+### 3.2 知识生产：让业务语义成为可复用的知识
 
 人工整理能够解释业务意图，但跨仓调查与后续同步耗时；自动抽取便于汇集符号、实体与候选关系，业务边界和关系含义仍需确认。LLM Wiki 给我们的启发，是让模型将跨来源的理解编纂成持续维护的知识，使调查结果能够被后续任务复用。
 
@@ -105,7 +97,7 @@ LiveX Wiki 选择以业务场景作为核心知识单元，以域明确归属，
 
 这项选择把一部分理解成本前置到知识生产，使后续任务能够复用已经调查过的路径。冷启是否值得投入，取决于这些成果能否持续服务于同一业务的后续变更。因此，我们以关键链路是否覆盖、关系是否有证据、知识是否有人负责来衡量生产质量。
 
-▐**3.3 知识消费：Agent自行检索，最终知识回到事实层**
+### 3.3 知识消费：Agent自行检索，最终知识回到事实层
 
 消费方案决定 Agent 从哪里开始、如何取得任务所需证据。向量 RAG 为相关材料提供检索入口；GraphRAG 和 LightRAG 将实体与关系引入检索；PageIndex 利用树形索引和模型推理定位内容。它们分别强化了语义匹配、关系检索和层次导航，但用于业务变更时，都需要进一步判断检索结果与当前实现的对应关系。
 
@@ -120,7 +112,7 @@ LiveX Wiki 选择以业务场景作为核心知识单元，以域明确归属，
 
 这一组合的价值，在于让已沉淀的业务理解缩小调查范围，又让实现判断接受当前事实的检验。我们更关注能否少做重复调查、准确确定变更范围，而不只看一次检索返回了多少相关片段。逐层读取和回源核验仍有调用成本，因此消费必须设置终止条件：证据齐备时停止，重复或未命中时报告缺口，避免无边界扩展。
 
-▐**3.4 知识迭代：把内容维护纳入工程治理**
+### 3.4 知识迭代：把内容维护纳入工程治理
 
 人工维护能够处理复杂判断，但持续更新依赖人的投入；索引更新能让新材料进入检索，却不能单独确认跨来源的业务关系是否仍然成立。LLM 可以协助发现变化、调查影响并修订内容，Git 则提供差异、评审和版本记录。两者分别处理知识内容与变更治理，组合后才能支撑持续维护。
 
@@ -135,7 +127,7 @@ LiveX Wiki 采用增量更新、定期全量审查与 Git 受控发布：沿源�
 
 我们认为，自动化最值得承担的是重复调查和一致性检查，业务歧义与知识准确性的责任仍要落实到维护人。选择这条路线，也就意味着接受持续审查与人工兜底的成本，并用后续任务的交付收益检验这项投入。
 
-▐**3.5 选型结论**
+### 3.5 选型结论
 
 四个维度围绕同一业务场景衔接：建模确定共同语言，生产建立可复用的调查成果，消费检验知识对当前任务是否成立，迭代处理变化与遗漏。我们的取舍是，把业务理解作为需要持续维护的工程产物，让它在反复使用与核验中积累价值。具体选型归纳如下：
 
@@ -146,16 +138,15 @@ LiveX Wiki 采用增量更新、定期全量审查与 Git 受控发布：沿源�
 | 知识消费 | 层次索引 + Agentic Search | 按需定位和展开知识，核验当前事实 |
 | 知识迭代 | LLM 增量更新与全量审查 + Git 治理 | 跟踪变化、检查遗漏并受控发布 |
 
-![](https://mmbiz.qpic.cn/mmbiz_png/33P2FdAnju8PWonAvnSfAGMpeE3YoiaMhAKxzUDHXniaXwPEesvQm9ore8gcW76d2WaReb3GPBX0SQ57suvSwAYw/640?wx_fmt=png&from=appmsg)
 
-LiveX Wiki 的知识建模
+## 4. LiveX Wiki 的知识建模
 
-▐**4.1 核心思路**
+### 4.1 核心思路
 
 - 按业务场景补齐上下文： 以“业务域—业务场景—共享知识”组织，围绕一个业务行为聚合入口、规则、依赖和维护责任，把隐性的经验显式表达出来，帮助 Agent 判断修改范围。
 - 用知识地图指导查证与澄清： 跨需求、技术方案和源码调查，将已确认的业务关系、来源定位与待确认项分别沉淀。实现事实优先回代码、接口与配置核验；涉及业务意图、规则取舍或查证后仍无法消除的歧义，再向负责人澄清。待确认项不作为实现依据。
 
-▐**4.2 OKF 思想 + 域/场景/知识 建模：构建层次知识网络结构**
+### 4.2 OKF 思想 + 域/场景/知识 建模：构建层次知识网络结构
 
 ![](https://mmbiz.qpic.cn/mmbiz_png/DthwRd8vvp3cGEMNIYyBzaPuBcIZ5gXLweiamIicR6AFmWHaV7eSAnCPoORTucMwicHrlQCvBB8MyUsgJkm5h8jMlvAtiaPtWa75ZdLtnibQ3rR8/640?wx_fmt=png&from=appmsg)
 
@@ -181,7 +172,7 @@ LiveX Wiki 的知识建模
 
 ![](https://mmbiz.qpic.cn/mmbiz_png/DthwRd8vvp0M1R1wE4NcVDePgDgxhibljYuCVUJhMmuTm5g2dZORUeMiceEOYdPGgrtMpuVshBtQTpUJzvzFP75b49IsmXP1Woy0OCvImOBTE/640?wx_fmt=png&from=appmsg)
 
-▐**4.3 知识图谱：可视化层次知识网络与依赖关系**
+### 4.3 知识图谱：可视化层次知识网络与依赖关系
 
 树提供确定的入口，图保留跨边界的关系。 “渐进披露”控制何时展开哪些范围；选中场景后仍需全文理解其边界，不能拿摘要替代上下文。依赖层次布局将领域、场景、知识纵向展开，按领域分列；虚线表达领域归属，实线表达直接依赖。一个共享能力被哪些场景引用、依赖是否跨越领域边界，可以沿连线检查。
 
@@ -191,9 +182,8 @@ LiveX Wiki 的知识建模
 
 ![](https://mmbiz.qpic.cn/sz_mmbiz_jpg/DthwRd8vvp0OTqxHl0MgZVYGM27hIicInMeuIbYVzCDI7iaodOk7oznLyPXSSb8DHrJ5UnQ6wE1FZvQibjryJBY4ZxrfhvWm1fcB8gRyh5vtU4/640?wx_fmt=jpeg&from=appmsg)
 
-![](https://mmbiz.qpic.cn/mmbiz_png/33P2FdAnju8PWonAvnSfAGMpeE3YoiaMhkTk8GJa2bw2cicJNGia8eBEBxXGsvONJMibYcMPWCkB41EiaQ0Ihx0yXXQ/640?wx_fmt=png&from=appmsg)
 
-LiveX Wiki 的知识生命周期
+## 5. LiveX Wiki 的知识生命周期
 
 我们围绕同一场景组织生产、消费和维护：生产形成可核验的知识，消费确认知识对当前任务是否成立，维护处理变化与遗漏。LLM 负责理解与核验，程序负责结构和范围，Git 负责版本与发布记录。 冷启、自动更新和全量审查共用生产契约与发布门禁；消费读取已发布知识，发现失配后报告，获得维护授权的流程才产生修订。
 
@@ -203,7 +193,7 @@ LiveX Wiki 的知识生命周期
 
 ![](https://mmbiz.qpic.cn/sz_mmbiz_png/DthwRd8vvp1vBP0BBw3L0bziccY4iaA67icCngwEKfbM1JEJxZ5YOJGMwB6LV6KZoIj64rAmOrrVP3GQIWN602Mfn6dTnq2ZJkrAYD1p0U4tCQ/640?wx_fmt=png&from=appmsg)
 
-▐**5.**1 知识生产：自建冷启生产逻辑，模型跨源调查与人工定边界****
+### 5.1 知识生产：自建冷启生产逻辑，模型跨源调查与人工定边界
 
 冷启最值得投入的人工工作，是明确场景边界和维护责任。 负责人提供需求、源码、原始prd、技术方案文档、来源与核验范围，Agent 负责跨仓调查、证据核对和知识编纂。若源码与权威材料仍无法解释业务归属，再交由负责人判断。
 
@@ -218,7 +208,7 @@ LiveX Wiki 的知识生命周期
 
 以一个通用的异步任务场景为例，找到提交接口还不够。如果任务状态也由消息处理推进，需要解释另一条入口；若处理逻辑采用策略分发，还要核对选择条件与适用实现。找到一个实现只能证明它存在，正反向调查才帮助判断场景是否完整。
 
-▐**5.**2 知识消费：渐进披露、按需展开、回源核验****
+### 5.2 知识消费：渐进披露、按需展开、回源核验
 
 消费协议要同时回答“先读什么”和“读到哪里停止”。 我们让确定性程序生成发现清单，让 Agent 判断任务相关性；命中场景后，再沿真实来源核验。
 
@@ -236,7 +226,7 @@ LiveX Wiki 的知识生命周期
 
 消费过程维护已访问集合：证据齐备时停止；发生重复或未命中时结束扩展并报告缺口；来源不可达或定位符失效时，不把“查不到”推断成“没有影响”。同时保持知识只读，避免任务内推测直接变成共享事实。
 
-▐**5.**3 知识迭代：LLM Wiki 与 Git，让知识像代码一样演进****
+### 5.3 知识迭代：LLM Wiki 与 Git，让知识像代码一样演进
 
 ![](https://mmbiz.qpic.cn/mmbiz_png/DthwRd8vvp06YbHAJ2GexEYKicDiauzT1f0NPcvx4u0jicJNUCyZGztAJ1zib718cJ5bMpEPsnHoFw7ZVK9ciaOG4rmhScOG8YJxI2h6H7pSVqaE/640?wx_fmt=png&from=appmsg)
 
@@ -246,17 +236,15 @@ LiveX Wiki 的知识生命周期
 - 知识自审查： 定期回源，检查事实与覆盖。仅沿已有定位符追踪 diff，可能长期发现不了地图之外的链路。每轮审查先固定场景地图与核验版本，再沿两个方向展开：逐项回到源码和平台，核对已记录的接口、调用关系与底部依赖；重新枚举入口、注册点、调用方和策略实现，寻找遗漏。近期没有代码提交的场景也要检查，因为运行控制仍可能变化。
 - Git 治理： 自更新与自审查都先形成候选，再由发布规则决定何时成为团队可消费的知识。每个场景的维护任务使用独立候选分支、工作区与变更评审，提交只包含授权范围内的修订。重试复用已有候选；主分支前进或候选提交改变时，重新同步并检查，确保最终合入的内容就是本轮完成核验的内容。
 
-![](https://mmbiz.qpic.cn/mmbiz_png/33P2FdAnju8PWonAvnSfAGMpeE3YoiaMhiaYDH4qKtXibfuNQofj58j7w9S8icvKz0Gq76dOdD0tfvcNjokfYibbKxQ/640?wx_fmt=png&from=appmsg)
+## 6. LiveX Wiki 的效果验证与改进方向
 
-LiveX Wiki 的效果验证与改进方向
-
-▐**6.1 整体测评思路与基础能力建设**
+### 6.1 整体测评思路与基础能力建设
 
 Agent 知识库的价值，最终要落到 Coding Agent 对业务交付的帮助。我们以历史真实需求为样本，围绕“量化收益、定位缺口、改进溯源”开展两类测评：端到端生码测评固定同批次的 Agent 运行时与工作流，对比无知识库、RAG 向量知识库和 LiveX Wiki 下的代码产出；需求路由测评逐层比对业务域、场景、仓库和核心链路，检查知识覆盖与定位情况。再沿执行轨迹追查失分环节，让指标同时服务于价值判断和改进优先级。
 
 两类测评统一管理数据集、被测系统与测评器，记录输入、输出、运行条件和执行轨迹。数据集负责说明任务与预期结果，被测系统负责执行任务，测评器依据评分规则评价产出。三者分别管理版本，便于知识和消费流程调整后复跑，也便于判断差异来自哪里。
 
-▐**6.2 端到端生码测评：评估知识对代码产出的帮助**
+### 6.2 端到端生码测评：评估知识对代码产出的帮助
 
 端到端生码测评从历史需求、技术方案与实际变更中整理输入和参考答案（GT）。输入还原任务要求，GT 描述应满足的业务行为、关键约束与验收要点。同批次以知识供给方式为核心变量，固定 Agent 运行时和工作流，并隔离任务上下文与环境；测评器对照输出和 GT，从功能正确性、实现契合度、兼容安全性、工程质量四个维度评分。
 
@@ -268,7 +256,7 @@ Agent 知识库的价值，最终要落到 Coding Agent 对业务交付的帮助
 
 两批测评中，LiveX Wiki 的综合得分较无知识库基线分别相对提升约 54.5% 和 23.8%，较团队既有 RAG 向量知识库分别提升约 44.3% 和 15.9%。功能正确性、实现契合度、兼容安全性和工程质量也均呈正向变化。这支持了按业务场景组织知识、辅助 Agent 理解和实现需求的价值，从宏观视角验证了LiveX Wiki建设带来的收益与价值。
 
-▐**6.3 需求路由测评：区分知识覆盖与定位能力**
+### 6.3 需求路由测评：区分知识覆盖与定位能力
 
 需求路由测评同样从历史需求、技术方案与实际变更中构建输入和 GT，标注目标业务域、场景、仓库和核心链路。被测 Agent 只执行路由定位，测评器逐条比对四类目标集合，计算精确率、召回率和 F1。
 
@@ -280,7 +268,7 @@ Agent 知识库的价值，最终要落到 Coding Agent 对业务交付的帮助
 
 通过需求路由测评结果，我们可以初步得出结论：在已覆盖场景上LiveX Wiki的知识定位准确率和召回率已提升显著，其中链路F1达到 1.38 : 0.10，验证了场景覆盖建设的投入收益。
 
-▐**6.4 结论：分数判断投入，轨迹指导改进**
+### 6.4 结论：分数判断投入，轨迹指导改进
 
 最终分数帮助判断是否值得继续投入，执行轨迹决定接下来改哪里。 我们沿需求理解、知识路由、链路核验、方案实现逐步检查，优先找最早的偏差。
 
@@ -294,9 +282,8 @@ Agent 知识库的价值，最终要落到 Coding Agent 对业务交付的帮助
 
 后续计划通过关闭依赖展开、调整回源核验等受控对照，分离质量和成本的来源。每次修订落到具体场景、关系或消费步骤，并复跑受影响任务，让评测结果反过来指导建模、消费与维护。
 
-![](https://mmbiz.qpic.cn/mmbiz_png/33P2FdAnju8PWonAvnSfAGMpeE3YoiaMhZMffic8JnvvLIgyJ9CUGzAiaiciaG61AHjhJSiaA5tmQZRSVFNRf3iabgibww/640?wx_fmt=png&from=appmsg)
 
-写在最后：LiveX Wiki 的适用边界与局限性
+## 7. 写在最后：LiveX Wiki 的适用边界与局限性
 
 ▐值得复用的方法和边界
 
@@ -339,7 +326,3 @@ Agent 知识库的价值，最终要落到 Coding Agent 对业务交付的帮助
   https://www.palantir.com/docs/foundry/ontology/core-concepts
 
 ![](https://mmbiz.qpic.cn/mmbiz_png/33P2FdAnju8vxLRBvWWHUrIZSIh8ib5icAebJria3ltK5htRhPNib0HoTia4U3cM1XF6kcsF08E4aGVlNNKI0ucjVmQ/640?wx_fmt=png&from=appmsg)
-
-团队介绍
-
-本文作者翎捷，来自淘天集团-直播互动团队。团队聚焦淘宝直播互动，以及点淘的互动体验、用户增长与用户运营等业务场景，持续探索 AI Native 的业务研发与工程实践。在研发侧，通过 AI 辅助研发、业务知识体系建设与 AI Friendly 工程基础设施，让 AI 更好地理解业务、参与研发，提升交付效率与质量；在业务侧，探索 AI 托管运营在直播场景中的落地，推动运营从人工执行走向AI智能决策与自动执行，助力降低经营成本、提升经营效率。

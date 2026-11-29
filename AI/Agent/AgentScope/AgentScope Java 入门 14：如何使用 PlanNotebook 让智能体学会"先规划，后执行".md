@@ -624,4 +624,4 @@ PlanNotebook 的设计哲学是"**给 Agent 能力，而非给 Agent 指令**"�
 | 十一 | [AgentScope Java 入门 11：如何使用 Agent Skills 模块化技能包与渐进式能力扩展](https://smartsi.blog.csdn.net/article/details/171161231) |
 | 十二 | [AgentScope Java 入门 12：如何使用 Hook 钩子机制透视与干预 Agent 的每一拍心跳](https://smartsi.blog.csdn.net/article/details/171552637) |
 | 十三 | [AgentScope Java 入门 13：如何使用 Human-in-the-Loop 给 Agent 装上安全刹车](https://smartsi.blog.csdn.net/article/details/171556823) |
-| 十四 | AgentScope Java 入门 14：如何使用 PlanNotebook 让智能体学会"先规划，后执行" |
+| 十四 | [AgentScope Java 入门 14：如何使用 PlanNotebook 让智能体学会“先规划，后执行“](https://smartsi.blog.csdn.net/article/details/171608873) |

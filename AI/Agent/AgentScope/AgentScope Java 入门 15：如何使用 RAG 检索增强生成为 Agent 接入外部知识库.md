@@ -29,40 +29,7 @@ graph LR
 
 ---
 
-## 2. AgentScope RAG 架构概览
-
-AgentScope 的 RAG 模块由两个核心组件构成：
-
-| 组件 | 职责 | 类比 |
-|------|------|------|
-| **Reader** | 读取和切分输入文档，转换为可处理的 Document 单元 | 图书管理员（整理书籍） |
-| **Knowledge** | 存储文档、生成向量 Embedding、执行检索 | 图书馆检索系统 |
-
-### 2.1 支持的知识库类型
-
-AgentScope 支持多种类型的知识库实现：
-
-| 类型 | 实现类 | 文档管理方式 | 核心优势 | 适用场景 |
-|------|--------|------------|---------|---------|
-| 本地知识库 | `SimpleKnowledge` | 代码管理（Reader） | 数据完全自主可控 | 开发测试、隐私数据 |
-| 阿里云百炼 | `BailianKnowledge` | 百炼控制台 | 混合检索 + 重排序 + 查询改写 | 企业级、多轮对话 |
-| Dify | `DifyKnowledge` | Dify 控制台 | 四种检索模式、元数据过滤 | 已有 Dify 平台 |
-| RAGFlow | `RAGFlowKnowledge` | RAGFlow 控制台 | 深度 OCR、知识图谱、多数据集 | 复杂 PDF、图谱增强 |
-
-```mermaid
-graph TB
-    A[知识库选型] --> B{需要本地部署?}
-    B -->|是| C[SimpleKnowledge + VectorStore]
-    B -->|否| D{已有 Dify/RAGFlow?}
-    D -->|Dify| E[DifyKnowledge]
-    D -->|RAGFlow| F[RAGFlowKnowledge]
-    D -->|阿里云生态| G[BailianKnowledge]
-    C --> H{数据量?}
-    H -->|小于10K文档| I[InMemoryStore]
-    H -->|生产环境| J[QdrantStore / ElasticsearchStore / PgVectorStore]
-```
-
-### 2.2 集成模式
+## 2. AgentScope RAG 集成模式
 
 AgentScope 提供了两种将 RAG 集成到 Agent 的方式：
 
@@ -71,28 +38,9 @@ AgentScope 提供了两种将 RAG 集成到 Agent 的方式：
 | **Generic 模式** | 每次推理前自动检索并注入知识 | 简单，对任何 LLM 都有效 | 即使不需要也会检索，浪费 token |
 | **Agentic 模式** | Agent 自主决定何时调用检索工具 | 灵活，按需检索，更省 token | 需要模型具备较强的推理能力 |
 
-
-
-
-#### 2.2.1 Generic 模式：自动检索注入
+### 2.1 Generic 模式：自动检索注入
 
 在 Generic 模式下，每次用户消息进入时，框架 **强制** 从知识库检索，将结果拼接到用户消息前面，然后才送入模型：
-```mermaid
-sequenceDiagram
-    participant User
-    participant Agent as ReActAgent
-    participant KB as Knowledge
-    participant LLM as Model
-
-    User->>Agent: "公司营收增长率是多少？"
-    Agent->>KB: retrieve("公司营收增长率是多少？")
-    KB-->>Agent: [相关文档片段1, 片段2, 片段3]
-    Note over Agent: 将文档拼接到用户消息前
-    Agent->>LLM: "参考资料: [文档内容...]\n用户问题: 公司营收增长率是多少？"
-    LLM-->>Agent: "根据资料，2024年营收增长率为15.3%..."
-    Agent-->>User: 最终回答
-```
-
 ```java
 ReActAgent agent = ReActAgent.builder()
     .name("助手")
@@ -110,38 +58,19 @@ ReActAgent agent = ReActAgent.builder()
     //.enableOnlyForUserQueries(true)  // 仅为用户消息检索
     .build();
 ```
+**工作原理**：
+- 用户发送查询
+- 知识库自动检索相关文档
+- 检索到的文档被添加到用户消息之前
+- Agent 处理增强后的消息并响应
+
 **核心特点**：Agent **不参与检索决策**，每次用户消息都会触发检索。对模型推理能力无要求，但会"浪费"token（即使问题不需要知识库也会检索）。
 
 **适用场景**：客服问答、文档助手、FAQ 系统——大多数查询都需要知识库支持的场景。
 
-#### 2.2.2 Agentic 模式：Agent 自主决定检索
+### 2.2 Agentic 模式：Agent 自主决定检索
 
 在 Agentic 模式下，Agent 将 `retrieve_knowledge` 作为一个工具来使用，自主判断是否需要检索：
-
-```mermaid
-sequenceDiagram
-    participant User
-    participant Agent as ReActAgent
-    participant Tool as retrieve_knowledge
-    participant KB as Knowledge
-    participant LLM as Model
-
-    User->>Agent: "你好"
-    Agent->>LLM: 推理
-    LLM-->>Agent: 直接回答（不调工具）
-    Agent-->>User: "你好！有什么可以帮你？"
-
-    User->>Agent: "公司营收增长率是多少？"
-    Agent->>LLM: 推理 → 决定调用工具
-    Agent->>Tool: retrieve_knowledge(query="公司营收增长率")
-    Tool->>KB: retrieve(...)
-    KB-->>Tool: 相关文档
-    Tool-->>Agent: 工具结果
-    Agent->>LLM: 基于文档生成回答
-    LLM-->>Agent: "根据资料，增长率为15.3%..."
-    Agent-->>User: 最终回答
-```
-
 ```java
 ReActAgent agent = ReActAgent.builder()
     .name("智能体")
@@ -159,18 +88,34 @@ ReActAgent agent = ReActAgent.builder()
             .build())
     .build();
 ```
+
+**工作原理**：
+- 用户发送查询
+- Agent 推理并决定是否检索知识
+- 如果需要，Agent 调用 retrieve_knowledge(query="...")
+- 检索到的文档作为工具结果返回
+- Agent 使用检索到的信息再次推理
+
 **核心特点**：按需检索，简单问题不会浪费 token。但依赖模型具备较强的工具调用判断能力（弱模型可能该检索时不检索）。
 
 **适用场景**：通用对话 Agent、闲聊 + 知识问答混合场景——避免对每个问题都进行检索浪费 token。
 
 ---
 
-## 3. 本地知识库 SimpleKnowledge
+## 3. 支持的知识库类型
 
-`SimpleKnowledge` 是 AgentScope 内置的本地知识库实现，适合开发测试和对数据有完全控制权的场景。
+AgentScope 支持多种类型的知识库实现：
 
-### 3.1 快速开始
+| 类型 | 实现类 | 文档管理方式 | 核心优势 | 适用场景 |
+|------|--------|------------|---------|---------|
+| 本地知识库 | `SimpleKnowledge` | 代码管理（Reader） | 数据完全自主可控 | 开发测试、隐私数据 |
+| 阿里云百炼 | `BailianKnowledge` | 百炼控制台 | 混合检索 + 重排序 + 查询改写 | 企业级、多轮对话 |
+| Dify | `DifyKnowledge` | Dify 控制台 | 四种检索模式、元数据过滤 | 已有 Dify 平台 |
+| RAGFlow | `RAGFlowKnowledge` | RAGFlow 控制台 | 深度 OCR、知识图谱、多数据集 | 复杂 PDF、图谱增强 |
 
+### 3.1 本地知识库 SimpleKnowledge
+
+`SimpleKnowledge` 是 AgentScope 内置的本地知识库实现，适合开发测试和对数据有完全控制权的场景。如果你想完全掌控“嵌入+向量库”的链路，可以使用 `SimpleKnowledge`：
 ```java
 // 1. 创建 Embedding 模型
 EmbeddingModel embeddingModel = DashScopeTextEmbedding.builder()
@@ -211,101 +156,18 @@ for (Document doc : results) {
     System.out.println("内容: " + doc.getMetadata().getContent());
 }
 ```
-
-### 3.2 Reader 详解：文档读取与切分
-
-Reader 负责将原始文档读取并切分为适合向量化的片段（Chunk）。
-
-#### 3.2.1 切分策略 SplitStrategy
-
-Reader支持如下四种分割策略：
-
-| 策略 | 说明 | 适用场景 |
-|------|------|---------|
-| `CHARACTER` | 按字符数切分 | 简单文本，无结构要求 |
-| `PARAGRAPH` | 按段落切分 | 文章、报告，保留段落完整性 |
-| `SENTENCE` | 按句子切分 | 精确控制粒度 |
-| `TOKEN` | 按 token 数切分 | 需要精确控制向量长度 |
-
-#### 3.2.2 多种文档 Reader
-
-AgentScope 为 SimpleKnowledge 提供了多种内置 Reader：
-```java
-// 文本
-// 参数：chunkSize=512, splitStrategy=PARAGRAPH, overlap=50
-new TextReader(512, SplitStrategy.PARAGRAPH, 50);
-
-// PDF
-new PDFReader(512, SplitStrategy.PARAGRAPH, 50);
-
-// Word（支持图片和表格）
-// 参数：chunkSize, splitStrategy, overlap, extractImages, extractTables, tableFormat
-WordReader wordReader = new WordReader(
-        512,
-        SplitStrategy.PARAGRAPH,
-        50,
-        true,                           // 提取图片
-        true,                           // 提取表格
-        TableFormat.MARKDOWN            // 表格转为 Markdown 格式
-);
-
-// 图像（需配合多模态嵌入模型）
-new ImageReader(false);
-```
-
-**Reader 参数说明**：
-
-| 参数 | 说明 | 建议 |
-|------|------|------|
-| `chunkSize` | 每个文档块的最大字符/ token 数 | 根据 Embedding 模型限制设置，通常 256-1024 |
-| `splitStrategy` | 切分策略 | 结构化文档用 PARAGRAPH，精确控制用 TOKEN |
-| `overlap` | 相邻 chunk 的重叠字符数 | 50-100，确保上下文连贯性 |
-
-#### 3.2.3 从多种来源读取
-
-```java
-// 从字符串读取
-List<Document> docs1 = reader.read(ReaderInput.fromString("文本内容...")).block();
-
-// 从文件读取
-List<Document> docs2 = reader.read(ReaderInput.fromPath(Path.of("/path/to/file.txt"))).block();
-```
-
-### 3.3 Vector Store：向量存储
-
-SimpleKnowledge 需要搭配向量存储来保存文档的 Embedding。
-
-#### 3.3.1 InMemoryStore（内存存储）
-
-适合开发和测试，数据不持久化：
-```java
-InMemoryStore.builder()
-        .dimensions(1024)  // 向量维度，需与 Embedding 模型一致
-        .build();
-```
-
-#### 3.3.2 QdrantStore（生产级）
-
-适合生产环境，支持持久化和高性能检索：
-```java
-QdrantStore.builder()
-        .location("localhost:6334")     // Qdrant 服务地址
-        .collectionName("my_docs")      // 集合名称
-        .dimensions(1024)               // 向量维度
-        .build();
-```
+> 它自带常用的 Reader、分块策略和多种向量库适配器。
 
 ---
 
-## 4. 云托管知识库（Bailian）
+### 3.2 云托管知识库（Bailian）
 
 阿里云百炼知识库，支持重排序、查询改写、多轮对话。通过 [百炼控制台](https://bailian.console.aliyun.com/) 管理文档。**百炼知识库优势**：
 - **混合检索**：向量相似度 + 关键词匹配，召回率更高
 - **重排序（Rerank）**：二次精排，提升检索结果相关性
 - **查询改写**：理解多轮对话中的指代和省略，自动补全查询意图
 
-### 4.1 快速开始
-
+可以通过如下代码快速创建知识库并检索：
 ```java
 // 创建知识库
 BailianConfig config = BailianConfig.builder()
@@ -319,11 +181,14 @@ BailianKnowledge knowledge = BailianKnowledge.builder().config(config).build();
 
 // 检索
 List<Document> results = knowledge.retrieve("查询内容",
-    RetrieveConfig.builder().limit(5).scoreThreshold(0.3).build()).block();
+    RetrieveConfig.builder()
+      .limit(5)
+      .scoreThreshold(0.3)
+      .build()
+    ).block();
 ```
 
-### 4.2 高级配置
-
+BailianConfig 可以支持更多的高级配置：
 ```java
 BailianConfig config = BailianConfig.builder()
     .accessKeyId(accessKeyId).accessKeySecret(accessKeySecret)
@@ -337,8 +202,7 @@ BailianConfig config = BailianConfig.builder()
     .build();
 ```
 
-### 4.3 多轮对话检索
-
+还支持多轮对话检索：
 ```java
 RetrieveConfig config = RetrieveConfig.builder()
     .limit(5).scoreThreshold(0.3)
@@ -346,8 +210,7 @@ RetrieveConfig config = RetrieveConfig.builder()
     .build();
 ```
 
-### 4.4 完整配置示例
-
+下面是一个完整配置示例：
 ```java
 BailianConfig config = BailianConfig.builder()
     // === 连接配置（必填）===
@@ -388,13 +251,13 @@ BailianConfig config = BailianConfig.builder()
     .build();
 ```
 
-## 5. Dify 知识库集成
+### 3.3 Dify 知识库集成
 
-支持云服务和自托管，提供关键词、语义、混合、全文四种检索模式。
+Dify 知识库支持云服务和自托管，提供关键词、语义、混合、全文四种检索模式。
 
-### 5.1 快速开始
-
+可以通过如下代码快速创建知识库并检索：
 ```java
+// 创建知识库
 DifyRAGConfig config = DifyRAGConfig.builder()
     .apiKey(System.getenv("DIFY_RAG_API_KEY"))
     .datasetId("your-dataset-id")
@@ -404,11 +267,10 @@ DifyRAGConfig config = DifyRAGConfig.builder()
 
 DifyKnowledge knowledge = DifyKnowledge.builder().config(config).build();
 
+// 检索
 List<Document> results = knowledge.retrieve("查询内容",
     RetrieveConfig.builder().limit(5).build()).block();
 ```
-
-### 5.2 检索模式
 
 Dify 知识库支持关键词、语义、混合、全文四种检索模式：
 
@@ -426,8 +288,7 @@ Dify 知识库支持关键词、语义、混合、全文四种检索模式：
 .retrievalMode(RetrievalMode.FULLTEXT)        // 全文搜索
 ```
 
-### 5.3 高级配置
-
+DifyRAGConfig 可以支持更多的高级配置：
 ```java
 DifyRAGConfig config = DifyRAGConfig.builder()
         .apiKey(apiKey)
@@ -457,8 +318,7 @@ DifyRAGConfig config = DifyRAGConfig.builder()
         .build();
 ```
 
-### 5.4 完整配置示例
-
+下面是一个完整配置示例：
 ```java
 DifyRAGConfig config = DifyRAGConfig.builder()
     // === 连接配置（必填）===
@@ -503,23 +363,17 @@ DifyRAGConfig config = DifyRAGConfig.builder()
     .build();
 ```
 
-## 6. RAGFlow 知识库集成
+### 3.4 RAGFlow 知识库集成
 
 RAGFlow 是一个开源的 RAG 引擎，以强大的文档解析能力著称：
 - **深度文档理解**：基于视觉的 PDF 解析，保留表格、公式、图表结构
 - **知识图谱**：支持基于图谱的增强检索
 - **多数据集联合检索**：一次查询跨多个知识库
 
-### 6.1 部署
 
-```bash
-git clone https://github.com/infiniflow/ragflow.git && cd ragflow
-docker compose up -d  
-```
-
-### 6.2 快速开始
-
+可以通过如下代码快速创建知识库并检索：
 ```java
+// 创建知识库
 RAGFlowConfig config = RAGFlowConfig.builder()
     .apiKey("ragflow-your-api-key")             // 必填：API Key
     .baseUrl("http://address")           // 必填：RAGFlow 服务地址
@@ -529,14 +383,12 @@ RAGFlowConfig config = RAGFlowConfig.builder()
 
 RAGFlowKnowledge knowledge = RAGFlowKnowledge.builder().config(config).build();
 
+// 检索
 List<Document> results = knowledge.retrieve("查询内容",
     RetrieveConfig.builder().limit(5).build()).block();
 ```
 
-### 6.3 多数据集和文档过滤
-
-> **注意**：`dataset_ids` 和 `document_ids` **至少要设置一个**。如果只设置 `document_ids`，确保所有文档使用相同的嵌入模型。
-
+RAGFlow 知识库支持多数据集和文档过滤：
 ```java
 // 方式1：只设置数据集（搜索整个数据集）
 RAGFlowConfig config1 = RAGFlowConfig.builder()
@@ -562,9 +414,10 @@ RAGFlowConfig config3 = RAGFlowConfig.builder()
     .addDocumentId("doc-id-1")  // 限定在该数据集中的指定文档
     .build();
 ```
+> **注意**：`dataset_ids` 和 `document_ids` **至少要设置一个**。如果只设置 `document_ids`，确保所有文档使用相同的嵌入模型。
 
-### 6.4 元数据筛选
 
+此外还支持元数据筛选：
 ```java
 Map<String, Object> condition = Map.of(
     "logic", "and",
@@ -582,8 +435,7 @@ RAGFlowConfig config = RAGFlowConfig.builder()
     .build();
 ```
 
-### 6.5 完整配置示例
-
+下面是一个完整配置示例：
 ```java
 RAGFlowConfig config = RAGFlowConfig.builder()
     // === 连接配置（必填）===
@@ -655,170 +507,70 @@ RAGFlowConfig config = RAGFlowConfig.builder()
 - `empty` - 为空
 - `not empty` - 不为空
 
-## 8. 完整实战：构建企业文档问答助手
-
-以下示例展示如何构建一个基于本地知识库 + Generic RAG 模式的企业文档问答助手：
-
-```java
-public class EnterpriseDocAssistant {
-
-    public static void main(String[] args) {
-        // 1. 创建 Embedding 模型
-        EmbeddingModel embeddingModel = DashScopeTextEmbedding.builder()
-                .apiKey(System.getenv("DASHSCOPE_API_KEY"))
-                .modelName("text-embedding-v3")
-                .dimensions(1024)
-                .build();
-
-        // 2. 创建本地知识库
-        Knowledge knowledge = SimpleKnowledge.builder()
-                .embeddingModel(embeddingModel)
-                .embeddingStore(InMemoryStore.builder().dimensions(1024).build())
-                .build();
-
-        // 3. 加载企业文档
-        loadDocuments(knowledge, "/path/to/company/docs");
-
-        // 4. 创建 RAG Agent（Generic 模式）
-        ReActAgent agent = ReActAgent.builder()
-                .name("DocAssistant")
-                .sysPrompt("""
-                        你是企业文档助手，基于知识库中的参考资料回答用户问题。
-                        如果知识库中没有相关信息，请明确告知用户。
-                        回答时引用参考资料的来源。
-                        """)
-                .model(DashScopeChatModel.builder()
-                        .apiKey(System.getenv("DASHSCOPE_API_KEY"))
-                        .modelName("qwen3.6-plus")
-                        .build())
-                .toolkit(new Toolkit())
-                .knowledge(knowledge)
-                .ragMode(RAGMode.GENERIC)
-                .retrieveConfig(
-                        RetrieveConfig.builder()
-                                .limit(5)
-                                .scoreThreshold(0.4)
-                                .build())
-                .memory(new InMemoryMemory())
-                .build();
-
-        // 5. 交互
-        Msg response = agent.call(
-                Msg.builder()
-                        .role(MsgRole.USER)
-                        .textContent("我们公司 2025 年的营收目标是什么？")
-                        .build()
-        ).block();
-
-        System.out.println(response.getTextContent());
-    }
-
-    private static void loadDocuments(Knowledge knowledge, String docsPath) {
-        TextReader reader = new TextReader(512, SplitStrategy.PARAGRAPH, 50);
-        Path path = Path.of(docsPath);
-
-        try {
-            Files.walk(path)
-                    .filter(Files::isRegularFile)
-                    .filter(p -> p.toString().endsWith(".txt") || p.toString().endsWith(".md"))
-                    .forEach(filePath -> {
-                        try {
-                            List<Document> docs = reader.read(
-                                    ReaderInput.fromPath(filePath)
-                            ).block();
-                            knowledge.addDocuments(docs).block();
-                            System.out.println("已加载: " + filePath);
-                        } catch (Exception e) {
-                            System.err.println("加载失败: " + filePath + " - " + e.getMessage());
-                        }
-                    });
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-}
-```
-
 ---
 
-## 9. 最佳实践
+## 4. 最佳实践
 
-### 9.1 知识库选型建议
+### 4.1 知识库选型建议
 
 | 需求 | 推荐方案 |
 |------|---------|
-| 快速验证、开发测试 | `SimpleKnowledge` + `InMemoryStore` |
-| 生产环境、需要持久化 | `SimpleKnowledge` + `QdrantStore` |
+| 快速验证、开发测试 | `SimpleKnowledge` |
 | 企业级、需要重排序/查询改写 | `BailianKnowledge` |
 | 已有 Dify 平台 | `DifyKnowledge` |
 | 复杂 PDF 解析、知识图谱 | `RAGFlowKnowledge` |
 
-### 9.2 Chunk 大小调优
+### 4.2 向量存储选择
 
-| 文档类型 | 建议 chunkSize | 建议 overlap | 原因 |
-|---------|---------------|-------------|------|
-| FAQ / 问答对 | 128-256 | 0 | 每个问答独立，不需要重叠 |
-| 技术文档 | 512 | 50 | 保留段落内上下文 |
-| 长篇文章 | 1024 | 100 | 减少切分次数，保留更多上下文 |
-| 代码文档 | 512 | 50 | 保留函数/类级别的完整性 |
+| 需求 | 推荐方案 |
+|------|---------|
+| 开发、测试、小型数据集（<10K 文档） | `InMemoryStore` |
+| 生产环境、大型数据集、需要持久化 | `QdrantStore` |
+| 生产环境、大型数据集、私有部署服务 | `ElasticsearchStore` |
 
-### 9.3 检索参数调优
+### 4.3 检索参数调优
 
 | 参数 | 调优建议 |
 |------|---------|
-| `limit` | 一般 3-5 条，过多会引入噪音 |
-| `scoreThreshold` | 初始 0.3-0.5，根据实际效果调整。太高导致漏召回，太低引入噪音 |
-| `conversationHistory` | 多轮对话场景必传，提升指代消解能力 |
-
-### 9.4 避免常见陷阱
-
-```java
-// ❌ 错误：Embedding 模型维度与 Store 维度不一致
-EmbeddingModel model = DashScopeTextEmbedding.builder().dimensions(1024).build();
-InMemoryStore store = InMemoryStore.builder().dimensions(768).build();  // 维度不匹配！
-
-// ✅ 正确：维度必须一致
-EmbeddingModel model = DashScopeTextEmbedding.builder().dimensions(1024).build();
-InMemoryStore store = InMemoryStore.builder().dimensions(1024).build();
-
-// ❌ 错误：文档未切分直接入库
-List<Document> docs = List.of(new Document("整本书的内容..."));  // 太长！
-
-// ✅ 正确：使用 Reader 切分
-List<Document> docs = reader.read(ReaderInput.fromString(content)).block();
-```
-
-
-**向量存储选择**：
-   - 使用 **InMemoryStore**：开发、测试、小型数据集（<10K 文档）
-   - 使用 **QdrantStore**：生产环境、大型数据集、需要持久化
-   - 使用 **ElasticsearchStore**: 生产环境、大型数据集、私有部署服务。
-
+| 分块大小 | 根据模型的上下文窗口和使用场景选择分块大小。典型值：256-1024 个字符。 |
+| 重叠 | 使用 10-20% 的重叠以保持块之间的上下文连续性。 |
+| 分数阈值 | 从 0.3-0.5 开始，根据检索质量调整。 |
+| Top-K | 初始检索 3-5 个文档，根据上下文窗口限制调整。 |
 
 ---
 
-## 10. 总结
+## 5. 总结
+
+RAG 是 AgentScope Java 实现 **知识检索增强（让 Agent 基于外部知识库可溯源地作答）** 的核心机制，关键要点回顾：
 
 | 要点 | 内容 |
 |------|------|
-| **核心组件** | Reader（文档读取切分）+ Knowledge（存储与检索） |
-| **本地知识库** | `SimpleKnowledge` 支持 Text/PDF/Word/Image Reader |
-| **向量存储** | `InMemoryStore`（开发）、`QdrantStore`（生产） |
-| **集成模式** | Generic（自动检索注入）、Agentic（Agent 自主决定） |
-| **云端知识库** | 百炼（重排序+查询改写）、Dify（多检索模式）、RAGFlow（OCR+知识图谱） |
-| **调优维度** | chunkSize、overlap、limit、scoreThreshold |
+| **两种集成模式** | Generic（每次强制检索注入，无需模型判断但费 token）、Agentic（Agent 自主决定、按需检索更省 token） |
+| **四类知识库** | 本地 SimpleKnowledge、阿里云百炼（混合检索+重排序+查询改写）、Dify（关键词/语义/混合/全文四模式）、RAGFlow（深度 OCR+知识图谱） |
+| **向量存储** | InMemoryStore（开发测试）、QdrantStore / ElasticsearchStore（生产持久化） |
+| **调优四维** | chunkSize（分块大小）、overlap（重叠）、limit（Top-K）、scoreThreshold（相似度阈值） |
+| **核心洞察** | RAG 效果取决于检索质量而非生成质量，检索不准模型再强也白搭 |
 
-RAG 让 Agent 从"靠记忆答题"进化为"开卷考试"——基于真实、可溯源的文档生成答案，这是企业级 Agent 应用落地的必备能力。
+RAG 让 Agent 从“死记硬背”进化为“开卷考试”——基于真实、可溯源的文档生成答案，这是企业级 Agent 应用落地的必备能力。
 
 ---
 
+## 系列文章导航
 
-
-## 完整示例
-
-- **本地知识库示例**: [RAGExample.java](https://github.com/agentscope-ai/agentscope-java/blob/main/agentscope-examples/advanced/src/main/java/io/agentscope/examples/advanced/RAGExample.java)
-- **百炼知识库示例**: [BailianRAGExample.java](https://github.com/agentscope-ai/agentscope-java/blob/main/agentscope-examples/advanced/src/main/java/io/agentscope/examples/advanced/BailianRAGExample.java)
-- **Dify 知识库示例**: [DifyRAGExample.java](https://github.com/agentscope-ai/agentscope-java/blob/main/agentscope-examples/quickstart/src/main/java/io/agentscope/examples/quickstart/DifyRAGExample.java)
-- **RAGFlow 知识库示例**: [RAGFlowRAGExample.java](https://github.com/agentscope-ai/agentscope-java/blob/main/agentscope-examples/quickstart/src/main/java/io/agentscope/examples/quickstart/RAGFlowRAGExample.java)
-- **Elasticsearch 知识库实例**: [ElasticsearchRAGExample.java](https://github.com/agentscope-ai/agentscope-java/blob/main/agentscope-examples/advanced/src/main/java/io/agentscope/examples/advanced/ElasticsearchRAGExample.java)
-- **PgVector 知识库示例**: [PgVectorRAGExample.java](https://github.com/agentscope-ai/agentscope-java/blob/main/agentscope-examples/quickstart/src/main/java/io/agentscope/examples/quickstart/PgVectorRAGExample.java)
+| 篇目 | 主题 |
+|------|------|
+| 一 | [AgentScope Java 入门 1：用 Java 构建生产级 AI 智能体的全新范式](https://smartsi.blog.csdn.net/article/details/158778778) |
+| 二 | [AgentScope Java 入门 2：Spring AI Alibaba 与 AgentScope 的定位与区别](https://smartsi.blog.csdn.net/article/details/160955593) |
+| 三 | [AgentScope Java 入门 3：如何安装 AgentScope](https://smartsi.blog.csdn.net/article/details/160694030) |
+| 四 | [AgentScope Java 入门 4：搭建第一个 ReAct 智能体](https://smartsi.blog.csdn.net/article/details/161203988) |
+| 五 | [AgentScope Java 入门 5：如何使用 DashScopeChatModel 集成百练模型](https://smartsi.blog.csdn.net/article/details/161300535) |
+| 六 | [AgentScope Java 入门 6：如何使用 OpenAIChatModel 集成兼容 OpenAI 协议模型](https://smartsi.blog.csdn.net/article/details/161324334) |
+| 七 | [AgentScope Java 入门 7：如何使用 OllamaChatModel 集成 Ollama 自托管平台](https://smartsi.blog.csdn.net/article/details/161335847) |
+| 八 | [AgentScope Java 入门 8：Tool 工具系统——让 Agent 真正"动手做事"](https://smartsi.blog.csdn.net/article/details/161359990) |
+| 九 | [AgentScope Java 入门 9：MCP 协议集成——连接无限工具生态](https://smartsi.blog.csdn.net/article/details/170775428) |
+| 十 | [AgentScope Java 入门 10：如何使用 Structured Output 让模型输出结构化数据](https://smartsi.blog.csdn.net/article/details/170821616) |
+| 十一 | [AgentScope Java 入门 11：如何使用 Agent Skills 模块化技能包与渐进式能力扩展](https://smartsi.blog.csdn.net/article/details/171161231) |
+| 十二 | [AgentScope Java 入门 12：如何使用 Hook 钩子机制透视与干预 Agent 的每一拍心跳](https://smartsi.blog.csdn.net/article/details/171552637) |
+| 十三 | [AgentScope Java 入门 13：如何使用 Human-in-the-Loop 给 Agent 装上安全刹车](https://smartsi.blog.csdn.net/article/details/171556823) |
+| 十四 | [AgentScope Java 入门 14：如何使用 PlanNotebook 让智能体学会“先规划，后执行”](https://smartsi.blog.csdn.net/article/details/171608873) |
+| 十五 | AgentScope Java 入门 15：如何使用 RAG 检索增强生成为 Agent 接入外部知识库（本文） |

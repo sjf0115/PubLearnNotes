@@ -207,3 +207,7 @@ Grafana 面板建议：每个核心顶点一块，画 BackPressured/Busy/Idle �
 | 告警纪律 | max by subtask + 持续窗口，口径对齐 REST 的"取最大值" |
 
 一句话收束：**先用时间三分法定性每个 Subtask 的角色（受害者/嫌疑犯/挨饿者），再用 PoolUsage 四象限表确认反压的方向与覆盖面，沿数据流走到"最后一个受害者的下游"即源头**——两套坐标系互相印证，才能把"是否反压"判准，把"反压在哪"判对。
+
+
+
+https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/monitoring/back_pressure/?spm=5176.28103460.0.0.96a02988zwyIa0

@@ -80,6 +80,7 @@ SELECT
 FROM s1 JOIN s2
 ON s1.level = s2.id;
 ```
+
 假设源表 s1 中 id 为 1 的记录的 Changelog 在时间 t0 插入(id=1, level=10)，然后在时间 t1 将该行更新为(id=1, level=20)。这对应三个拆分事件：
 
 | s1 | 事件类型 |

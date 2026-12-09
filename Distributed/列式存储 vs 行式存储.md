@@ -22,7 +22,7 @@ permalink: the-difference-between-row-storage-and-columnar-storage
 
 虽然今天的内存容量允许在内存中保留大量数据，但我们仍然需要考虑对内存中的数据进行压缩。目标是以不降低性能的方式压缩数据，同时最小化从RAM到处理器的数据移动。通过使用字典将文本表示为整数，数据库对数据的压缩非常显著，从而减少数据移动，同时不会为解压缩增加CPU负载。实际上，它也可以增加性能，如下图所示。这种情况有一个简化的例子，如下图所示：
 
-![](https://github.com/sjf0115/PubLearnNotes/blob/master/image/Other/the-difference-between-row-storage-and-columnar-storage-1.png?raw=true)
+![](img-the-difference-between-row-storage-and-columnar-storage-1.png?raw=true)
 
 上图左侧为原始表，包含原始表示形式的文本属性（即材料和客户名称）。文本属性值存储在字典中（右上角），并为每个不同的属性值分配一个整数值。表中，文本由字典中定义的相应整数值替换。日期和时间属性也会转换为整数形式。对文本属性使用字典形式会减小表的大小，因为每个不同的属性值只能在字典中存储一次。因此，表中的每个值必须引用相应的一个整数值。
 
@@ -34,7 +34,7 @@ permalink: the-difference-between-row-storage-and-columnar-storage
 
 关系型数据库以包含数据记录的表的方式组织数据。基于行和基于列的存储之间的区别在于表的存储方式。基于行的存储将表存储在一系列行中（Row-based storage stores a table in a sequence of rows）。基于列的存储将表存储在一系列列中（Column-based storage stores a table in a sequence of columns）。基于行和基于列的模型如下图所示：
 
-![](https://github.com/sjf0115/PubLearnNotes/blob/master/image/Other/the-difference-between-row-storage-and-columnar-storage-2.png?raw=true)
+![](img-the-difference-between-row-storage-and-columnar-storage-2.png?raw=true)
 
 两种存储模型都有其优点和缺点，如下表所示：
 
@@ -49,7 +49,7 @@ permalink: the-difference-between-row-storage-and-columnar-storage
 
 为了展示字典压缩与列式存储结合使用的优点，下图展示了一个查询如何执行的示例。
 
-![](https://github.com/sjf0115/PubLearnNotes/blob/master/image/Other/the-difference-between-row-storage-and-columnar-storage-3.png?raw=true)
+![](img-the-difference-between-row-storage-and-columnar-storage-3.png?raw=true)
 
 > 图中使用到压缩章节中的数据表
 
@@ -62,5 +62,3 @@ permalink: the-difference-between-row-storage-and-columnar-storage
 此示例展示了压缩不仅可以降低选择过程必须读取的数据量，还可以简化选择过程，同时展示了列式存储模型还可以进一步减少选择过程所需的数据量。尽管这个示例比较简单，但它展示了字典压缩和列式存储的优点。
 
 原文：https://www.the-paper-trail.org/post/2013-01-30-columnar-storage/
-
-[SAP HANA on Lenovo Systems](https://lenovopress.com/sg248086.pdf)

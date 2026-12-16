@@ -41,7 +41,7 @@ KIBANA_PASSWORD=kibana123456
 在 `.env` 文件中，将 `STACK_VERSION` 设置为当前 Elastic Stack 版本：
 ```
 # Elastic Stack 版本
-STACK_VERSION=8.13.4
+STACK_VERSION=8.19.0
 ```
 
 默认情况下，Docker Compose 配置会在所有网络接口上暴露端口 9200。为避免将端口 9200 暴露给外部主机，在 `.env` 文件中将 `ES_PORT` 设置为 127.0.0.1:9200。这样可以确保 Elasticsearch 只能从宿主机访问：
@@ -58,7 +58,7 @@ ELASTIC_PASSWORD=elastic123456
 KIBANA_PASSWORD=kibana123456
 
 # Elastic Stack 版本
-STACK_VERSION=8.13.4
+STACK_VERSION=8.19.0
 
 # ES_PORT=9200
 ES_PORT=127.0.0.1:9200

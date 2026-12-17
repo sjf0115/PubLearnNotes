@@ -88,7 +88,7 @@ RUN elasticsearch-plugin install --batch \
 ```
 > 版本由 ARG 注入，与 .env 严格一致
 
-构建镜像：
+通过如下命令构建镜像：
 ```shell
 # 构建期版本和运行期版本用同一个变量注入
 docker build \
@@ -267,16 +267,130 @@ networks:
     external: true
 ```
 
+#### 1.2.3 安装验证
 
 **集群与验证要点**
-
 - 集群中 **每一个节点都要安装**，否则请求路由到未装插件的节点会报 analyzer 不存在；
-- 安装 / 卸载均需 **重启节点** 生效（集群滚动重启）；
-- 卸载：`bin/elasticsearch-plugin remove analysis-ik`；
-- 验证插件已加载：
+- 安装/卸载均需 **重启节点** 生效（集群滚动重启）；
 
+可以通过如下验证插件已加载：
 ```bash
-curl -s -u elastic:ChangeMe_819 http://localhost:9200/_cat/plugins?v
+smarsi:es smartsi$ docker exec es-master-1 curl -s localhost:9200/_cat/plugins
+es-master-2 analysis-ik 8.19.26
+es-master-3 analysis-ik 8.19.26
+es-data-2   analysis-ik 8.19.26
+es-master-1 analysis-ik 8.19.26
+es-data-1   analysis-ik 8.19.26
+```
+此外还可以通过如下命令验证分词效果：
+```shell
+curl -XPOST "localhost:9200/_analyze" -H 'Content-Type: application/json' -d'
+{ "analyzer": "ik_max_word", "text": "Elasticsearch 是一款开源的分布式搜索与分析引擎" }'
+```
+分词结果如下所示：
+```json
+{
+  "tokens": [
+    {
+      "token": "elasticsearch",
+      "start_offset": 0,
+      "end_offset": 13,
+      "type": "ENGLISH",
+      "position": 0
+    },
+    {
+      "token": "是",
+      "start_offset": 14,
+      "end_offset": 15,
+      "type": "CN_CHAR",
+      "position": 1
+    },
+    {
+      "token": "一款",
+      "start_offset": 15,
+      "end_offset": 17,
+      "type": "CN_WORD",
+      "position": 2
+    },
+    {
+      "token": "一",
+      "start_offset": 15,
+      "end_offset": 16,
+      "type": "TYPE_CNUM",
+      "position": 3
+    },
+    {
+      "token": "款",
+      "start_offset": 16,
+      "end_offset": 17,
+      "type": "COUNT",
+      "position": 4
+    },
+    {
+      "token": "开源",
+      "start_offset": 17,
+      "end_offset": 19,
+      "type": "CN_WORD",
+      "position": 5
+    },
+    {
+      "token": "的",
+      "start_offset": 19,
+      "end_offset": 20,
+      "type": "CN_CHAR",
+      "position": 6
+    },
+    {
+      "token": "分布式",
+      "start_offset": 20,
+      "end_offset": 23,
+      "type": "CN_WORD",
+      "position": 7
+    },
+    {
+      "token": "分布",
+      "start_offset": 20,
+      "end_offset": 22,
+      "type": "CN_WORD",
+      "position": 8
+    },
+    {
+      "token": "式",
+      "start_offset": 22,
+      "end_offset": 23,
+      "type": "CN_CHAR",
+      "position": 9
+    },
+    {
+      "token": "搜索",
+      "start_offset": 23,
+      "end_offset": 25,
+      "type": "CN_WORD",
+      "position": 10
+    },
+    {
+      "token": "与",
+      "start_offset": 25,
+      "end_offset": 26,
+      "type": "CN_CHAR",
+      "position": 11
+    },
+    {
+      "token": "分析",
+      "start_offset": 26,
+      "end_offset": 28,
+      "type": "CN_WORD",
+      "position": 12
+    },
+    {
+      "token": "引擎",
+      "start_offset": 28,
+      "end_offset": 30,
+      "type": "CN_WORD",
+      "position": 13
+    }
+  ]
+}
 ```
 
 ---
@@ -352,39 +466,35 @@ graph TD
 
 ## 4. IK 分词器实战
 
-IK 提供两种模式：
-- `ik_smart`：粗粒度，做最少切分，适合 **搜索**（查询词少而准，精度高）。
-- `ik_max_word`：最细粒度，穷举所有可能的词组合，适合 **索引**（写入时尽可能多埋词，提升召回）。
+IK 提供两种模式：`ik_smart` 和 `ik_max_word`。
 
+### 4.1 ik_smart
+
+`ik_smart`：粗粒度，做最少切分，适合 **搜索**（查询词少而准，精度高）：
 ```json
-POST _analyze
-{
-  "analyzer": "ik_max_word",
-  "text": " Elasticsearch 是一款开源的分布式搜索与分析引擎"
-}
-```
-
-细粒度输出会同时切出复合词与其子词：
-
-```
-[elasticsearch, 一款, 开源, 分布式, 搜索, 与, 分析, 引擎, 搜索与, 分析与 ...]
-```
-
-```json
-POST _analyze
-{
-  "analyzer": "ik_smart",
-  "text": " Elasticsearch 是一款开源的分布式搜索与分析引擎"
-}
+curl -XPOST "localhost:9200/_analyze" -H 'Content-Type: application/json' -d'
+{ "analyzer": "ik_smart", "text": "Elasticsearch 是一款开源的分布式搜索与分析引擎" }'
 ```
 
 粗粒度输出更克制：
-
 ```
 [elasticsearch, 是, 一, 款, 开源, 的, 分布式, 搜索, 与, 分析, 引擎]
 ```
 
-**推荐组合**：`analyzer: ik_max_word`（索引）+ `search_analyzer: ik_smart`（搜索）。写入时"广撒网"埋词，查询时"精准切"匹配，兼顾召回与精度。
+### 4.2 ik_max_word
+
+`ik_max_word`：最细粒度，穷举所有可能的词组合，适合 **索引**（写入时尽可能多埋词，提升召回）：
+```json
+curl -XPOST "localhost:9200/_analyze" -H 'Content-Type: application/json' -d'
+{ "analyzer": "ik_max_word", "text": "Elasticsearch 是一款开源的分布式搜索与分析引擎" }'
+```
+
+细粒度输出会同时切出复合词与其子词：
+```
+[elasticsearch, 是, 一款, 一, 款, 开源, 的, 分布式, 搜索, 与, 分析, 引擎, ...]
+```
+
+> **推荐组合**：`analyzer: ik_max_word`（索引）+ `search_analyzer: ik_smart`（搜索）。写入时"广撒网"埋词，查询时"精准切"匹配，兼顾召回与精度。
 
 ---
 
@@ -407,13 +517,9 @@ graph LR
 | `icu_analyzer` | 官方插件 | 一般（非中文专优） | 中（Unicode/语言归一化强） | 多语言混合、需规范化 |
 
 同一句话用 smartcn 对比：
-
 ```json
-POST _analyze
-{
-  "analyzer": "smartcn",
-  "text": " Elasticsearch 是一款开源的分布式搜索与分析引擎"
-}
+curl -XPOST "localhost:9200/_analyze" -H 'Content-Type: application/json' -d'
+{ "analyzer": "smartcn", "text": "Elasticsearch 是一款开源的分布式搜索与分析引擎" }'
 ```
 
 > 结论：纯中文生产环境首选 IK；只有在无法安装第三方插件、或需要跨多语言统一规范化时才考虑 smartcn / ICU。
@@ -445,7 +551,7 @@ POST _analyze
 
 同义词（"手机"≈"移动电话"）在 mapping 层用 filter 定义：
 ```json
-PUT zh_news
+curl -XPUT "localhost:9200/zh_news" -H 'Content-Type: application/json' -d'
 {
   "settings": {
     "analysis": {
@@ -476,95 +582,16 @@ PUT zh_news
       }
     }
   }
-}
+}'
 ```
 
 > `synonym_graph` 必须配在 `search_analyzer`（查询期展开）。配在索引期会导致：更新同义词必须全量 reindex、词元 position 膨胀、短语查询错乱。这是高频踩坑点。
 
----
-
-## 8. 字段设计与检索实战
-
-### 8.1 多字段（multi-fields）：一份文本多种用法
-
-标题既要能全文匹配，又要能精确排序/聚合，用 `fields` 拆子字段：
-```json
-PUT zh_articles
+可以通过运行如下命令会看到同义词扩展和停用词过滤：
+```shell
+curl -XPOST "localhost:9200/zh_news/_analyze" -H 'Content-Type: application/json' -d'
 {
-  "mappings": {
-    "properties": {
-      "title": {
-        "type": "text",
-        "analyzer": "ik_max_word",
-        "search_analyzer": "ik_smart",
-        "fields": {
-          "keyword": { "type": "keyword", "ignore_above": 256 }
-        }
-      },
-      "content": {
-        "type": "text",
-        "analyzer": "ik_max_word",
-        "search_analyzer": "ik_smart"
-      }
-    }
-  }
-}
+  "analyzer": "ik_with_syn",
+  "text": "这是一款智能手机"
+}'
 ```
-
-- `title`：分词后用于全文检索。
-- `title.keyword`：不分词，用于排序、聚合、精确 `term`。
-
-### 8.2 写入与查询
-
-```json
-POST zh_articles/_doc
-{
-  "title": "折叠屏手机迎来爆发",
-  "content": "多家厂商发布新款折叠屏旗舰，铰链与屏幕寿命成为竞争焦点。"
-}
-```
-
-词法检索（`match` 走查询分析器切分后做 BM25 打分）：
-
-```json
-GET zh_articles/_search
-{
-  "query": { "match": { "content": "折叠屏 寿命" } }
-}
-```
-
-短语匹配（要求词序相邻）：
-
-```json
-GET zh_articles/_search
-{
-  "query": {
-    "match_phrase": { "content": { "query": "竞争焦点", "slop": 1 } }
-  }
-}
-```
-
-高亮（验证分词是否命中正确的词元）：
-
-```json
-GET zh_articles/_search
-{
-  "query": { "match": { "content": "折叠屏" } },
-  "highlight": { "fields": { "content": {} } }
-}
-```
-
-精确匹配（`keyword` 子字段，走 `term` 不分词）：
-
-```json
-GET zh_articles/_search
-{
-  "query": { "term": { "title.keyword": "折叠屏手机迎来爆发" } }
-}
-```
-
----
-
-### 一句话决策
-
-> 索引 `ik_max_word`、搜索 `ik_smart`，专有名词进（远程）词典，同义词放查询期，精确/聚合走 `keyword` 子字段——词法层就稳了。要做"意思相近也能召回"，请看姊妹篇的语义检索与 RRF 混合。

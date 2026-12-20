@@ -18,24 +18,11 @@ graph LR
 
 ## 1. 环境准备
 
-### 1.1 启动 ES 8.19
-
-```bash
-docker run -d --name es819 \
-  -p 9200:9200 -p 9300:9300 \
-  -e "discovery.type=single-node" \
-  -e "xpack.security.enabled=true" \
-  -e "xpack.security.http.ssl.enabled=false" \
-  -e "ELASTIC_PASSWORD=ChangeMe_819" \
-  -e "ES_JAVA_OPTS=-Xms2g -Xmx2g" \
-  docker.elastic.co/elasticsearch/elasticsearch:8.19.26
-```
-
-### 1.2 安装分词插件
+### 1.1 安装分词插件
 
 先明确一条铁律：**IK 插件版本必须与 ES 版本完全一致（主.次.修订号都要对齐，如 8.19.x 对 8.19.x）**，否则节点启动直接报 `plugin ... was built for Elasticsearch version ...`。`analysis-smartcn`、`analysis-icu` 是官方插件、随 ES 版本走；IK 由社区（infinilabs）维护，需单独选对应 tag。
 
-#### 1.2.1 安装方式
+#### 1.1.1 安装方式
 
 下面给出四种常见安装方式，按需选用。
 
@@ -74,7 +61,7 @@ RUN elasticsearch-plugin install --batch \
   https://release.infinilabs.com/analysis-ik/stable/elasticsearch-analysis-ik-8.19.26.zip
 ```
 
-#### 1.2.2 安装插件
+#### 1.1.2 安装插件
 
 在这使用 Dockerfile 构建自定义镜像方式安装：
 ```shell
@@ -96,7 +83,139 @@ docker build \
   -t es-ik:8.19.26 \
   -f build/Dockerfile ./build
 ```
-`docker-compose.yml` 中 image 切换为手动构建的镜像 `es-ik:${STACK_VERSION}`：
+`docker-compose.yml` 中 image 切换为手动构建的镜像 `es-ik:${STACK_VERSION}`，详细看一下后面的 `docker-compose.yml` 配置。
+
+#### 1.1.3 安装验证
+
+**集群与验证要点**
+- 集群中 **每一个节点都要安装**，否则请求路由到未装插件的节点会报 analyzer 不存在；
+- 安装/卸载均需 **重启节点** 生效（集群滚动重启）；
+
+可以通过如下验证插件已加载：
+```bash
+smarsi:es smartsi$ docker exec es-master-1 curl -s localhost:9200/_cat/plugins
+es-master-2 analysis-ik 8.19.26
+es-master-3 analysis-ik 8.19.26
+es-data-2   analysis-ik 8.19.26
+es-master-1 analysis-ik 8.19.26
+es-data-1   analysis-ik 8.19.26
+```
+此外还可以通过如下命令验证分词效果：
+```shell
+curl -XPOST "localhost:9200/_analyze" -H 'Content-Type: application/json' -d'
+{ "analyzer": "ik_max_word", "text": "Elasticsearch 是一款开源的分布式搜索与分析引擎" }'
+```
+分词结果如下所示：
+```json
+{
+  "tokens": [
+    {
+      "token": "elasticsearch",
+      "start_offset": 0,
+      "end_offset": 13,
+      "type": "ENGLISH",
+      "position": 0
+    },
+    {
+      "token": "是",
+      "start_offset": 14,
+      "end_offset": 15,
+      "type": "CN_CHAR",
+      "position": 1
+    },
+    {
+      "token": "一款",
+      "start_offset": 15,
+      "end_offset": 17,
+      "type": "CN_WORD",
+      "position": 2
+    },
+    {
+      "token": "一",
+      "start_offset": 15,
+      "end_offset": 16,
+      "type": "TYPE_CNUM",
+      "position": 3
+    },
+    {
+      "token": "款",
+      "start_offset": 16,
+      "end_offset": 17,
+      "type": "COUNT",
+      "position": 4
+    },
+    {
+      "token": "开源",
+      "start_offset": 17,
+      "end_offset": 19,
+      "type": "CN_WORD",
+      "position": 5
+    },
+    {
+      "token": "的",
+      "start_offset": 19,
+      "end_offset": 20,
+      "type": "CN_CHAR",
+      "position": 6
+    },
+    {
+      "token": "分布式",
+      "start_offset": 20,
+      "end_offset": 23,
+      "type": "CN_WORD",
+      "position": 7
+    },
+    {
+      "token": "分布",
+      "start_offset": 20,
+      "end_offset": 22,
+      "type": "CN_WORD",
+      "position": 8
+    },
+    {
+      "token": "式",
+      "start_offset": 22,
+      "end_offset": 23,
+      "type": "CN_CHAR",
+      "position": 9
+    },
+    {
+      "token": "搜索",
+      "start_offset": 23,
+      "end_offset": 25,
+      "type": "CN_WORD",
+      "position": 10
+    },
+    {
+      "token": "与",
+      "start_offset": 25,
+      "end_offset": 26,
+      "type": "CN_CHAR",
+      "position": 11
+    },
+    {
+      "token": "分析",
+      "start_offset": 26,
+      "end_offset": 28,
+      "type": "CN_WORD",
+      "position": 12
+    },
+    {
+      "token": "引擎",
+      "start_offset": 28,
+      "end_offset": 30,
+      "type": "CN_WORD",
+      "position": 13
+    }
+  ]
+}
+```
+
+---
+
+### 1.2 启动 ES 8.19
+
+通过 docker-compose 方式启动 ES 集群：
 ```
 services:
   # --- Master 节点 1 ---
@@ -267,133 +386,6 @@ networks:
     external: true
 ```
 
-#### 1.2.3 安装验证
-
-**集群与验证要点**
-- 集群中 **每一个节点都要安装**，否则请求路由到未装插件的节点会报 analyzer 不存在；
-- 安装/卸载均需 **重启节点** 生效（集群滚动重启）；
-
-可以通过如下验证插件已加载：
-```bash
-smarsi:es smartsi$ docker exec es-master-1 curl -s localhost:9200/_cat/plugins
-es-master-2 analysis-ik 8.19.26
-es-master-3 analysis-ik 8.19.26
-es-data-2   analysis-ik 8.19.26
-es-master-1 analysis-ik 8.19.26
-es-data-1   analysis-ik 8.19.26
-```
-此外还可以通过如下命令验证分词效果：
-```shell
-curl -XPOST "localhost:9200/_analyze" -H 'Content-Type: application/json' -d'
-{ "analyzer": "ik_max_word", "text": "Elasticsearch 是一款开源的分布式搜索与分析引擎" }'
-```
-分词结果如下所示：
-```json
-{
-  "tokens": [
-    {
-      "token": "elasticsearch",
-      "start_offset": 0,
-      "end_offset": 13,
-      "type": "ENGLISH",
-      "position": 0
-    },
-    {
-      "token": "是",
-      "start_offset": 14,
-      "end_offset": 15,
-      "type": "CN_CHAR",
-      "position": 1
-    },
-    {
-      "token": "一款",
-      "start_offset": 15,
-      "end_offset": 17,
-      "type": "CN_WORD",
-      "position": 2
-    },
-    {
-      "token": "一",
-      "start_offset": 15,
-      "end_offset": 16,
-      "type": "TYPE_CNUM",
-      "position": 3
-    },
-    {
-      "token": "款",
-      "start_offset": 16,
-      "end_offset": 17,
-      "type": "COUNT",
-      "position": 4
-    },
-    {
-      "token": "开源",
-      "start_offset": 17,
-      "end_offset": 19,
-      "type": "CN_WORD",
-      "position": 5
-    },
-    {
-      "token": "的",
-      "start_offset": 19,
-      "end_offset": 20,
-      "type": "CN_CHAR",
-      "position": 6
-    },
-    {
-      "token": "分布式",
-      "start_offset": 20,
-      "end_offset": 23,
-      "type": "CN_WORD",
-      "position": 7
-    },
-    {
-      "token": "分布",
-      "start_offset": 20,
-      "end_offset": 22,
-      "type": "CN_WORD",
-      "position": 8
-    },
-    {
-      "token": "式",
-      "start_offset": 22,
-      "end_offset": 23,
-      "type": "CN_CHAR",
-      "position": 9
-    },
-    {
-      "token": "搜索",
-      "start_offset": 23,
-      "end_offset": 25,
-      "type": "CN_WORD",
-      "position": 10
-    },
-    {
-      "token": "与",
-      "start_offset": 25,
-      "end_offset": 26,
-      "type": "CN_CHAR",
-      "position": 11
-    },
-    {
-      "token": "分析",
-      "start_offset": 26,
-      "end_offset": 28,
-      "type": "CN_WORD",
-      "position": 12
-    },
-    {
-      "token": "引擎",
-      "start_offset": 28,
-      "end_offset": 30,
-      "type": "CN_WORD",
-      "position": 13
-    }
-  ]
-}
-```
-
----
 
 ## 2. 理解分析器的三件套
 

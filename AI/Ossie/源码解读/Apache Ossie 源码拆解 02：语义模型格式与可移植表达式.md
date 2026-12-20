@@ -1,10 +1,9 @@
 # Apache Ossie 源码拆解 02：语义模型格式与可移植表达式
 
 > 系列：Apache Ossie 源码拆解（8 篇）· 第 02 篇
-> 事实锚点：本地 `ossie-main` 仓库副本，规范版本 `0.3.0.dev0`。仓库无 Git 元数据，源码引用使用仓库内相对路径。
 > 本篇核心问题：一个 Ossie 模型如何描述 datasets、fields、metrics、relationships？表达式如何在可移植与厂商特化之间划界？
 
-## 一、从最小模型到文档契约
+## 1. 从最小模型到文档契约
 
 01 篇展示过 `examples/minimal.yaml`：一个数据集、一个字段、一个主键、一个模型级指标。本篇从这个最小骨架出发，逐层拆开 Layer 1 的两份规范——模型格式 `core-spec/spec.md` 与表达式语言 `core-spec/expression_language.md`。
 

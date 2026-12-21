@@ -32,68 +32,47 @@ Ossie 划分为四个规范层，每一层解决一个不同的关注点：
 
 ### 第 1 层 —— 模型定义
 
-第 1 层定义一个 Ossie 模型*是什么*。它涵盖两项相关的规范：
+第 1 层定义一个 Ossie 模型 *是什么*。它涵盖两项相关的规范：
+- **模型格式**（[`spec.md`](https://github.com/apache/ossie/blob/main/core-spec/spec.md)）：规定 Ossie 模型文件的结构，包括数据集（datasets）、关系（relationships）、字段（fields）与度量（metrics）。这是 **交换格式**，即通用 schema，让语义模型定义能够在不同工具之间流转迁移。
+- **表达式语言**（[`expression_language.md`](https://github.com/apache/ossie/blob/main/core-spec/expression_language.md)）：一套可移植的 SQL 表达式子集，用于在模型文件中编写度量定义、计算字段以及过滤条件。
 
-**模型格式**（[`spec.md`](spec.md)）：Ossie 模型文件的结构——数据集（datasets）、关系（relationships）、字段（fields）与度量（metrics）。这就是交换格式：允许语义模型定义在各工具之间迁移的公共 schema。
+> 第 1 层提供一项能力保证：Ossie 模型内的表达式，在任意兼容实现的引擎上执行结果完全一致。一份只需编写一次的模型，可部署到任意环境，无需重写表达式。
 
-**表达式语言**（[`expression_language.md`](expression_language.md)）：用于在模型文件中撰写度量定义、计算字段与过滤谓词的、可移植的 SQL 表达式子集。第 1 层确立如下保证：**Ossie 模型中的表达式在任何相符（conforming）引擎上求值结果一致。** 一次撰写的模型可以部署到任何地方，而无需重写其表达式。
+二者共同构成了 Ossie 的 **建模层**。第 1 层聚焦模型 **定义**，而非查询能力。它不规定使用者访问已部署模型时要采用何种查询语言 —— 那是留给第 2、3 层需要分别解决的问题。
 
-二者共同定义了 Ossie 的撰写层（authoring layer）。第 1 层是模型*定义*层面的关注点，而非查询层面的关注点。它并不规定消费者针对已部署模型所使用的查询语言——那是留给第 2 层和第 3 层各自决定的事。
-
-在单个关系（relation）之上，第 1 层表达式的含义等同于等价 SQL 表达式的含义。第 1 层并不定义表达式如何跨含多个数据集的模型求值；那由第 2 层和第 3 层定义。
+针对单个数据表(单关系 relation)，第 1 层表达式的含义等同于等价 SQL 表达式的含义。但第 1 层 **并未定义跨多数据集场景下表达式的求值逻辑**，该部分交由第 2 层和第 3 层规范完成。
 
 ### 第 2 层 —— 关系型查询接口
 
-第 2 层是针对 Ossie 模型的 SQL 原生查询接口。它的查询语言是第 1 层表达式语言，再扩展以 SQL 的关系型构造：JOIN、GROUP BY、过滤、CTE、排序等。在此之上，它加入一小组针对度量的扩展：一种度量列类型、一种在查询内定义度量的方式，以及用于求值某个度量的 `AGG()` 函数。
+第 2 层是面向 Ossie 模型的原生 SQL 查询接口。它的查询语言以 **第 1 层表达式语言** 为基础，再扩展 SQL 的关系语法结构：关联（join）、分组（group‑by）、过滤、公用表表达式（CTE）、排序等等。在此之上，还增加少量针对度量的扩展：度量列类型、在查询内定义度量的方式，以及用于执行度量计算的 `AGG()` 函数。
 
-第 2 层确立如下保证：**无论以何种方式查询，度量都在不产生重复的情况下被求值。** 通过此接口查询度量时，fan-out（扇出）与 chasm-trap（深渊陷阱）错误都不会发生。模型的数据集以 SQL 关系的形式暴露；消费者用普通 SQL 查询它们，以 `AGG()` 取代原始聚合。
+第 2 层提供一项保障：**无论以何种方式查询度量，计算过程都不会产生重复数据。** 通过此接口查询度量时，不会出现扇出（fan‑out）、鸿沟陷阱（chasm‑trap）这类常见错误。模型中的数据集以 SQL 关系的形式暴露；使用者可以用标准 SQL 查询，使用 `AGG()` 函数替代原生聚合函数。
 
-本层保留完整的 SQL 不变式。生成 SQL、在 notebook 中嵌入 SQL、或构建于关系代数之上的工具，都可以使用第 2 层而不放弃任何 SQL 保证。
+该层完整保留 SQL 的各项固有约束。生成 SQL 的工具、在 Notebook 中嵌入 SQL 的应用、或是基于关系代数构建的系统，都可以直接使用第 2 层，无需舍弃 SQL 原有的能力保障。
 
-**规范：** [`relational_semantics.md`](relational_semantics.md)
+**规范：** [`relational_semantics.md`](https://github.com/apache/ossie/blob/main/core-spec/relational_semantics.md)
 
 ### 第 3 层 —— 宽表查询接口
 
-第 3 层是针对 Ossie 模型的声明式查询接口。它把一个多表模型作为单个扁平对象（flat object）暴露。消费者指定维度、度量与一个过滤条件；本层负责解析出应当 JOIN 哪些数据集、以何种顺序、以及使用何种 JOIN 类型。消费者无需生成任何 SQL。
+第 3 层是 Ossie 模型的 **声明式查询接口**。它将多数据集的模型对外暴露为一个扁平化的单一对象。使用者只需要指定维度、指标和过滤条件；该层会自动解析需要关联哪些数据集、关联顺序以及关联类型。使用者完全不需要自行编写 SQL。
 
-此接口以显式的查询控制换取简洁，使其适用于临时取数用户（ad-hoc users）、AI Agent，以及没有自带数据模型的 BI 工具。度量的正确性继承自第 2 层：宽表查询被定义为等价于一个 SQL 度量查询（附带启发式的 JOIN 与过滤选择），因此同样的无重复求值保证依然成立。第 2 层与第 3 层查询的是同一个模型，因此第 3 层无法表达的一个问题，可以在不改动模型的情况下于第 2 层得到解答。
+该接口牺牲查询的显式可控性，换取使用简便，非常适合即席查询用户、AI Agent，以及本身不携带数据模型的 BI 工具。度量计算正确性继承自第 2 层：宽表查询等价于第 2 层的度量 SQL 查询（由启发式算法选择关联与过滤逻辑），因此同样具备 **无重复计算** 的保障。第 2 层与第 3 层面向同一套底层模型。如果某个查询逻辑无法用第 3 层表达，可以切换到第 2 层完成，**无需修改原始模型**。
 
-**规范：** [`wide_table_semantics.md`](wide_table_semantics.md)
+**规范：** [`wide_table_semantics.md`](https://github.com/apache/ossie/blob/main/core-spec/wide_table_semantics.md)
 
 ### 第 4 层 —— 本体
 
-第 4 层涵盖更高层的语义概念——实体、关系，以及 SQL 无法自然表示的知识图谱构造。它由 Ossie 本体工作组（`#ossie-ontology-wg`）定义，是与第 2、3 层查询接口相独立的一条工作流。
+第 4 层处理高阶语义概念：实体、业务关系、知识图谱相关结构，这些是 SQL 本身难以原生表达的内容。该层由 Ossie 本体工作组（`#ossie‑ontology‑wg`）负责定义，属于独立工作流，和第 2、3 层的查询接口分开演进。
 
-**规范：** [`../ontology/ontology.md`](../ontology/ontology.md)
+**规范：** [`../ontology/ontology.md`](https://github.com/apache/ossie/blob/main/ontology/ontology.md)
 
 ---
 
 ## 组合
 
-第 2 层与第 3 层可以组合：宽表（第 3 层）查询的含义，由一个等价的 SQL 度量（第 2 层）查询定义，附带启发式的 JOIN 与过滤选择。这意味着正确性保证从第 2 层贯穿至第 3 层——使用声明式接口的消费者，与直接撰写 SQL 的消费者，获得同样的无重复度量求值。
+第 2 层和第 3 层可以组合使用：宽表（第 3 层）查询的语义，被定义为一条等价的度量 SQL（第 2 层）查询，其中关联与过滤逻辑由启发式策略选定。
+这意味着正确性保障可以从第 2 层传递到第 3 层：使用声明式接口的使用者，能够获得和直接手写 SQL 完全一致、不会产生重复数据的度量计算结果。
 
-第 2 层是第 3 层的语义目标（semantic target），而非必需的执行路径。一个实现不必把第 3 层查询翻译为第 2 层 SQL 文本；它只需返回与等价第 2 层查询相同的结果。
+第 2 层是第 3 层的**语义目标**，但并不强制作为执行路径。实现方不需要把第 3 层查询翻译成第 2 层的 SQL 文本；只需要保证返回结果和等价的第 2 层查询一致即可。
 
-提供方（Providers）可以支持其中一个查询接口层，或两者都支持，并处于不同的合规级别。分层模型使部分采用（partial adoption）依然自洽：一个只需要 SQL 度量的工具可以采用第 2 层，而不承担第 3 层的宽表 JOIN 语义。
-
----
-
-## 背景与已有工作
-
-分层方案由 Justin Talbot 在 [*OSI Layered Query Interface*](https://docs.google.com/document/d/1FOtRNBu6UqA2yeOwUa4jt1r2v45BWQJqS5_BTk34a1c/edit)（2026 年 5 月）中提出，并由 Will Pugh 在 [*Proposed Semantics Priorities*](https://docs.google.com/document/d/1EgG5vOlJSubm01S1AGMJ4MKcMcjxBhJHenGKWMr849E/edit)（2026 年 8 月）中完善。Will 的文档引入了四层框架（新增了本体层），澄清了宽表接口与 SQL 相符接口之间的关系，并提出了一份跨层定义语义的优先级排序。
-
-支撑第 2 层的度量模型，根基于 Hyde 与 Fremlin 的 [*Measures in SQL*](https://doi.org/10.48550/arXiv.2406.00251)（arXiv:2406.00251）。
-
-### 邮件列表讨论
-
-以下 `dev@ossie.apache.org` 邮件线程追溯了分层模型如何形成并收敛：
-
-- **[Ossie Foundational Semantics](https://lists.apache.org/thread/qo2fx0hl0cvlzn9q1ob9z7v7g81syj88)**（Will Pugh，2026 年 7 月）。Will 提出了一份涵盖宽表查询接口的基础语义规范（PR #246），并向社区征求反馈以及通往参考实现的路径。
-
-- **[[DISCUSS] PRs #246 (Foundational Semantics) and #237 (Compliance Suite)](https://lists.apache.org/thread/mqlbbb4ndhb0qo9sf2yn60fb9tlzv59t)**（Justin Talbot 与 Chris Eubank，2026 年 8 月）。提出了如下担忧：PR #246 把规范性的正确性保证（无重复聚合）与带倾向性的选择（JOIN 路径、过滤传播、JOIN 类型）捆绑在一起，使得对 BI 厂商而言采用与否变成全有或全无（all-or-nothing）。主张把两者分离为不同的层。
-
-- **[[DISCUSS] SQL with measures as the Ossie BI / semantic layer interface](https://lists.apache.org/thread/0td2v8n2llqxyqw0r6w51fkt8klp8x5w)**（Chris Eubank，2026 年 8 月）与 **[[DISCUSS] Ossie BI / semantic layer interface based on SQL with measures](https://lists.apache.org/thread/q95or2395khvs21nzmwkmwy1vpdgjy87)**（Justin Talbot，2026 年 8 月）。提出把带度量的 SQL（*Measures in SQL* 模型）作为宽表接口之下一个更低的、SQL 原生的层，让精通 SQL 的 BI 工具无需承担多表 JOIN 语义即可采用 Ossie。
-
-- **[[DISCUSS] Relational Query Interface spec (core-spec)](https://lists.apache.org/thread/b3nty67729wm5vc3ylnp8phgtxl90n4t)**（Justin Talbot，2026 年 9 月）。宣布了 PR #354，即第 2 层规范。
-
-- **[[DISCUSS] Landing Ossie semantics and compliance suites](https://lists.apache.org/thread/1jhvnw8vg5fgtct347t62ycc2zkrox6l)**（Chris Eubank，2026 年 9 月）。总结了收敛过程：工作组讨论最终确立了混合的分层模型，第 3 层（PR #246）与第 2 层（PR #354）作为两份独立的规范都构建于第 1 层之上，且第 3 层的输出可以用第 2 层的原语来表达。
+服务提供方可以只支持其中一层查询接口，也可以两层都支持，并且可以选择不同的合规等级。这种分层模型支持分阶段落地：一个只需要 SQL 度量能力的工具，可以只接入第 2 层，而不必承接第 3 层的宽表关联语义。

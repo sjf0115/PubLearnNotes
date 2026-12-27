@@ -29,6 +29,7 @@
 规范全文共用的标准枚举值。
 
 ### 1.1 方言（Dialects）
+
 `dialect` 字段为自由字符串，允许接入任意表达式语言，无需修改核心规范。
 
 `OSSIE_SQL_2026` 是本规范唯一明确定义语义的表达式语言（Ossie 的可移植 SQL 表达式，详见 `expression_language.md`），它写在表达式顶层 `sql` 中，不作为 dialect 条目。每一个 `dialect` 值代表厂商或第三方表达式语言，Ossie 将其视为不透明内容，实现方可以选择忽略。注册一个方言不代表 Ossie 支持用该方言执行查询（参见【模型声明 vs 查询执行】`expression_language.md#model-declaration-vs-querying`）。
@@ -36,8 +37,8 @@
 非标准化的方言目录参考：`extensions/nonportable_dialects.md`。
 
 ### 1.2 数据类型（Data types）
-`DataType` 声明字段或指标的逻辑值类型，独立于它的业务角色和物理存储形式。
-内置名称和本体规范的值类型对齐；`Time`、`DateTimeTz`、`Opaque` 是额外新增的核心类型。
+
+`DataType` 声明字段或指标的逻辑值类型，独立于它的业务角色和物理存储形式。内置名称和本体规范的值类型对齐；`Time`、`DateTimeTz`、`Opaque` 是额外新增的核心类型。
 
 | DataType | 说明 |
 |----------|------|
@@ -53,11 +54,11 @@
 | `Opaque` | 该类型不在可移植词汇表内；完全未知/未指定类型时，直接省略 `datatype`。厂商可以在 `nonportable_extensions` 记录自己的类型名，该内容不属于可移植类型定义 |
 
 ## 2. 语义模型
-每一份 JSON / YAML 文档代表一个语义模型。
 
-独立文档必须包含 `version`、`name`，以及非空的 `datasets` 数组。批量交换场景使用多个独立模型文档。本规范不定义打包格式，也不支持跨模型引用。
+每一份 JSON / YAML 文档代表一个语义模型。独立文档必须包含 `version`、`name`，以及非空的 `datasets` 数组。批量交换场景使用多个独立模型文档。本规范不定义打包格式，也不支持跨模型引用。
 
 ### 2.1 结构定义
+
 | 字段 | 类型 | 是否必填 | 说明 |
 |------|------|----------|------|
 | `version` | string | 是 | Apache Ossie 规范版本（`0.3.0.dev0`） |
@@ -70,7 +71,8 @@
 | `nonportable_extensions` | array | 否 | 厂商自定义属性，用于扩展 |
 
 ### 2.2 示例
-```yaml
+
+```
 version: 0.3.0.dev0
 name: sales_analytics
 description: Sales and customer analytics model
@@ -100,6 +102,7 @@ nonportable_extensions:
 ```
 
 ### 2.3 旧文档格式迁移
+
 这份未发布的 `0.3.0.dev0` 规范存在破坏性变更：早期版本和开发快照使用 `semantic_model` 数组包裹；当前模式只接受根平铺结构，不再接受数组或外层包装对象。
 
 迁移单模型文档：将模型属性移到根节点，删掉 `semantic_model`；版本标记为 `0.3.0.dev0`。移除根层级的 `dialects`、`vendors`；表达式内的方言、厂商信息保留在 `nonportable_extensions`。多模型场景拆成一文档一模型，逐个校验。空模型数组不能生成合法文档。保留原有内容和不可移植扩展，拆分文档时不能静默只取第一条、覆盖文件。
@@ -109,13 +112,15 @@ nonportable_extensions:
 ---
 
 ## 3. 数据集（Datasets）
-逻辑数据集代表业务实体或业务概念（事实表、维度表），包含字段，定义数据结构。
+
+逻辑数据集用来表示业务实体或者业务概念（事实表、维度表），它包含字段，并且定义数据结构。
 
 ### 3.1 结构定义
+
 | 字段 | 类型 | 是否必填 | 说明 |
 |------|------|----------|------|
 | `name` | string | 是 | 数据集唯一标识 |
-| `source` | string / object | 是 | 表、视图引用，或者查询；详见【Source】 |
+| `source` | string / object | 是 | 表、视图引用，或者一段查询；详见【Source】 |
 | `primary_key` | array | 否 | 唯一标识行的数据集字段列表，每个字段只写一次 |
 | `unique_keys` | array of arrays | 否 | 唯一键集合，每一项是字段列表 |
 | `description` | string | 否 | 可读描述 |
@@ -124,24 +129,26 @@ nonportable_extensions:
 | `metrics` | array | 否 | 数据集级指标：语义归属该数据集；表达式可以直接引用本数据集字段，也可以用 `source.column` 引用源表列；当 `source` 是度量关系时，可以用 `AGG(source.measure)` 引用度量。参见【指标作用域】 |
 | `nonportable_extensions` | array | 否 | 厂商自定义属性 |
 
-### 3.2 Source（数据源）
-`source` 可以是字符串，或者带 `kind` 的对象。
+#### 3.1.1 Source（数据源）
 
-```yaml
+`source` 可以是个字符串，或者是带 `kind` 的对象：
+```
 # 字符串形式：表/视图引用，或者一段查询
 source: sales.public.orders
 
-# 按组成部分命名一张表
+# 表：按组成部分命名，sales.public.orders
 source:
   kind: table
   identifier: [sales, public, orders]
 ```
-- 字符串 `source` 可以代表表、视图，也可以是查询；解析逻辑由消费方决定。
-- `kind: table` 代表一张表或视图；`identifier` 是有序名称片段数组，片段内的 `.` 按字面处理；最后一段是表/视图名；前面片段不强制对应 catalog / schema 层级。
-- 如果消费方不识别该 `kind`，必须拒绝这份数据源。
+- 字符串 `source` 可以代表表、视图，也可以是一段查询；解析逻辑由消费方决定。
+- `kind: table`：表示指向一张表或者视图。`identifier` 是由非空字符串组成的有序列表；每一段代表一个原始名称，列表最后一段是表 / 视图名称，前面的片段不强制代表 catalog 或者 schema 层级。
+- 消费方遇到自身不支持的 `kind` 类型时，必须拒绝该数据源。
 
-### 主键示例
-```yaml
+#### 3.1.2 主键
+
+主键示例：
+```
 # 简单主键
 primary_key: [customer_id]
 
@@ -149,18 +156,21 @@ primary_key: [customer_id]
 primary_key: [order_id, line_number]
 ```
 
-### 唯一键示例
-```yaml
+#### 3.1.3 唯一键
+
+唯一键示例：
+```
 # 多个唯一键（可以单列、复合）
 unique_keys:
   - [email]                    # 单列唯一键
   - [first_name, last_name]    # 复合唯一键
 ```
 
-键是字段集合，每个字段只能出现一次。不带引号的字段名称解析大小写不敏感（参见【命名空间与标识符解析】`expression_language.md#namespacing-and-identifier-resolution`），因此 `[email, EMAIL]` 属于重复字段，非法。两条 `unique_keys` 如果字段集合完全一致（顺序、大小写无关），属于重复定义，不是错误，校验器应输出警告。
+键（key）是它所引用字段的集合，因此每个字段只能在其中出现一次。不带引号的字段名称解析时大小写不敏感。所以 `[email, EMAIL]` 等价于重复引用同一个字段，属于非法引用。如果有两处 `unique_keys` 定义，引用的是同一批字段，无论顺序、大小写如何，都相当于重复声明：这种情况不算错误，属于冗余，校验时会输出警告。
 
-### 示例
-```yaml
+### 3.2 示例
+
+```
 datasets:
   - name: orders
     source: sales.public.orders
@@ -188,10 +198,12 @@ datasets:
 
 ---
 
-## 关联关系（Relationships）
-关联关系通过字段等值条件连接逻辑数据集，支持单列、复合键。
+## 4. 关联关系（Relationships）
 
-### 结构定义
+关系（Relationship）通过字段之间的等值条件，把多个逻辑数据集关联起来，支持单字段键与复合键。
+
+### 4.1 结构定义
+
 | 字段 | 类型 | 是否必填 | 说明 |
 |------|------|----------|------|
 | `name` | string | 是 | 关联唯一标识 |
@@ -199,30 +211,26 @@ datasets:
 | `to` | string | 是 | 包含 `to_columns` 的逻辑数据集 |
 | `from_columns` | array | 是 | `from` 数据集内的字段名列表 |
 | `to_columns` | array | 是 | `to` 数据集内的字段名列表 |
-| `cardinality` | string（枚举） | 否 | `ManyToOne` / `OneToMany` / `OneToOne`；见【基数】 |
+| `cardinality` | string（枚举） | 否 | `ManyToOne` / `OneToMany` / `OneToOne`；|
 | `ai_context` | string / object | 否 | AI 附加上下文 |
 | `nonportable_extensions` | array | 否 | 厂商自定义扩展 |
 
-### 重要说明
-- 名字上虽然叫 `from_columns`、`to_columns`，里面存放的是数据集声明的字段名称，不是源表原始列；参见【名称解析】。
-- `from_columns` 和 `to_columns` 字段顺序一一对应。
-- 两个数组长度必须相等。
-- 单列关联：数组内只放一个字段；复合关联放多个字段。
+重要说明：
+- `from_columns`、`to_columns`：里面存放的是数据集声明的字段名称，不是源表原始列
+  - 两个数组长度必须相等，字段顺序一一对应。
+  - 单列关联，数组内只放一个字段；复合关联放多个字段。
+- `Cardinality`：基数，描述两边匹配行的最大数量关系
+  - `ManyToOne`：每一条 `from` 行最多匹配一条 `to` 行
+  - `OneToMany`：每一条 `to` 行最多匹配一条 `from` 行
+  - `OneToOne`：上面两条同时成立
+  - 默认值为 `ManyToOne`。
+  - 基数仅作为信息提示，不代表外键完整性、JOIN 类型、过滤传播逻辑。多对多关联暂不支持。
 
-### 基数（Cardinality）
-`cardinality` 描述两边匹配行的最大数量关系：
+### 4.2 示例
 
-| 值 | 含义 |
-|----|------|
-| `ManyToOne` | 每一条 `from` 行最多匹配一条 `to` 行 |
-| `OneToMany` | 每一条 `to` 行最多匹配一条 `from` 行 |
-| `OneToOne` | 上面两条同时成立 |
-
-默认值：`ManyToOne`。基数仅作为信息提示，不代表外键完整性、JOIN 类型、过滤传播逻辑。多对多关联暂不支持。
-
-### 示例
 **简单关联：**
-```yaml
+```
+# orders.customer_id = customers.id
 - name: orders_to_customers
   from: orders
   to: customers
@@ -231,7 +239,7 @@ datasets:
 ```
 
 **复合关联：**
-```yaml
+```
 # order_lines.product_id = products.id AND order_lines.variant_id = products.variant_id
 - name: order_lines_to_products
   from: order_lines
@@ -242,12 +250,12 @@ datasets:
 
 ---
 
-## 字段（Fields）
-字段代表行级属性，用于分组、过滤、指标表达式；可以是简单列引用，也可以是计算表达式。
+## 5. 字段（Fields）
 
-同一个数据集内，字段名和数据集级指标名共用同一个命名空间，不能重名（参见【指标作用域】）。
+字段代表行级属性，可用于分组、过滤以及指标表达式中；字段可以是简单列引用，也可以是计算表达式。同一个数据集内，字段名和数据集级指标名共用同一个命名空间，因此字段名称 **严禁** 与该数据集下数据集级的指标名称重名（参见【指标作用域】）。
 
-### 结构定义
+### 5.1 结构定义
+
 | 字段 | 类型 | 是否必填 | 说明 |
 |------|------|----------|------|
 | `name` | string | 是 | 数据集内唯一标识 |
@@ -261,10 +269,10 @@ datasets:
 | `extended_metadata` | object | 否 | 不改变查询结果的元数据；参见【扩展元数据】 |
 | `nonportable_extensions` | array | 否 | 厂商自定义扩展 |
 
-### 表达式对象
-顶层 `sql` 是主可移植表达式；可选的厂商变体写在 `nonportable_dialects`。`nonportable_dialects` 用于保证转换来回兼容，但 Ossie 本身不定义它的语义（参见【方言】）。
+#### 5.1.1 expression
 
-```yaml
+使用 `sql` 作为主要、可移植的表达式。可选的厂商专属变体可以放在 `nonportable_dialects` 中提供（参见下方多方言示例）。`nonportable_dialects` 里的条目有助于保证转换器来回转换的一致性，但这些内容本身的语义不受 Ossie 规范约束。
+```
 expression:
   sql: "customer_id"  # 标准可移植 OSSIE_SQL_2026
 ```
@@ -273,70 +281,23 @@ expression:
 - 使用标量 SQL 表达式，不能包含聚合。
 - 可以是简单列引用，也可以是计算表达式（`first_name || ' ' || last_name`）。
 - 顶层 `sql` 是唯一可移植形式；`nonportable_dialects` 不能替代它。
-- 标识符指向数据集 `source` 的原始列，不是其他字段；参见【名称解析】。
-- 字段表达式不能引用 `source` 里的度量列：字段本身不是度量。数据集级指标可以用 `AGG(source.measure)` 引用源度量。生成 SQL 的消费方必须校验这条规则（参见【指标作用域】第 9 条）。
+- 标识符引用数据集 `source` 的原始列，不能是其他字段；
+- 禁止引用 `source` 里的度量列：字段本身不是度量。数据集级指标可以用 `AGG(source.measure)` 引用度量。生成 SQL 的消费方必须校验这条规则。
 - 同一个字段可以提供多方言版本。
 
-### Dimension 对象
+#### 5.1.2 dimension
+
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `is_time` | boolean | 时间角色标记；为 `true` 时，时序分析、时间过滤组件应把它识别为时间维度。这是业务角色标记，独立于数据类型；参见【DataType 和 is_time：类型 vs 角色】 |
+| `is_time` | boolean | 时间角色标记；为 `true` 时，时序分析、时间过滤组件应把它识别为时间维度。这是业务角色标记，独立于数据类型；|
 
-### 示例
-**普通维度，直接引用列：**
-```yaml
-- name: customer_id
-  expression:
-    sql: customer_id
-  description: Customer identifier
-  dimension:
-    is_time: false
-```
+### 5.2 DataType 和 `is_time`：类型 vs 角色
 
-**计算字段：**
-```yaml
-- name: full_name
-  expression:
-    sql: first_name || ' ' || last_name
-  description: Customer full name
-  ai_context:
-    synonyms:
-      - "name"
-      - "customer name"
-```
-
-**时间维度：**
-```yaml
-- name: order_date
-  expression:
-    sql: order_date
-  datatype: Date
-  dimension:
-    is_time: true
-  description: Date when order was placed
-  ai_context:
-    synonyms:
-      - "purchase date"
-      - "transaction date"
-```
-
-**多方言字段：**
-```yaml
-- name: email_normalized
-  expression:
-    sql: LOWER(email)
-    nonportable_dialects:
-      - dialect: SNOWFLAKE
-        expression: LOWER(email)::VARCHAR
-      - dialect: BIGQUERY
-        expression: SAFE_CAST(LOWER(email) AS STRING)
-  description: Normalized email address
-```
-
-### DataType 和 `is_time`：类型 vs 角色
-`datatype` 回答：字段存的是什么类型的值；`dimension.is_time` 回答：业务上是否把它当成时间维度，二者独立。
-
-- `is_time` 不填时：如果 `datatype` 属于 `Date` / `Time` / `DateTime` / `DateTimeTz`，默认 `true`；其余默认 `false`。显式写的 `is_time` 优先级更高。例如审计时间 `created_at` 不想作为时间轴，可以显式设 `is_time: false`。
+`datatype` 和 `dimension.is_time` 是互相独立的属性，用于表达不同含义：
+- `datatype`：描述字段的数据类型（例如 Date、Integer、String、DateTimeTz），代表字段存储的值是什么类型。
+- `dimension.is_time`：时间角色标记，表示该字段是否应当在时序分析、时间筛选场景下被当作时间维度，与它的数据类型无关。
+  - 如果没有显式设置 `is_time`，当 `datatype` 是 Date、Time、DateTime、DateTimeTz 之一时，默认值为 `true`；其余类型默认 `false`。显式指定的 `is_time` 优先级更高。
+  - 对于时间类型的列，可以主动设置 `is_time: false` 来关闭默认行为（例如审计字段 `created_at`，不希望它作为时间轴维度）。
 
 常见组合：
 
@@ -352,20 +313,73 @@ expression:
 > 参考设计：该“类型-角色分离”思路参考 Snowflake Semantic Views YAML；LookML 也有类似设计，时间维度可以是数字、epoch 等。
 
 消费方指引：
-- 类型判断（转换、序列化、类型推断）优先使用 `datatype`；只看到 `is_time: true` 不能推断具体标量类型。
-- 角色判断（UI 时间维度分类、时序输出、时间感知聚合）：只要解析后 `is_time` 为 true，就按时间维度处理，不管是显式声明还是从类型自动推导。
+- 针对数据类型相关逻辑（类型转换、序列化、下游类型推导）：优先使用 `datatype`（如果有定义）。如果仅仅设置了 `is_time: true`，不能仅凭这一点推导出具体的标量类型。
+- 针对角色语义相关逻辑（在查询界面归类时间维度、生成时序输出分区、选择时间感知聚合函数）：只要 `is_time` 最终判定为 true，就把该字段视为时间维度，不管是显式配置，还是由时间类数据类型推导出来的默认值。
+
+### 5.3 示例
+
+**普通维度，直接引用列：**
+```
+- name: customer_id
+  expression:
+    sql: customer_id
+  description: Customer identifier
+  dimension:
+    is_time: false
+```
+
+**计算字段：**
+```
+- name: full_name
+  expression:
+    sql: first_name || ' ' || last_name
+  description: Customer full name
+  ai_context:
+    synonyms:
+      - "name"
+      - "customer name"
+```
+
+**时间维度：**
+```
+- name: order_date
+  expression:
+    sql: order_date
+  datatype: Date
+  dimension:
+    is_time: true
+  description: Date when order was placed
+  ai_context:
+    synonyms:
+      - "purchase date"
+      - "transaction date"
+```
+
+**多方言字段：**
+```
+- name: email_normalized
+  expression:
+    sql: LOWER(email)
+    nonportable_dialects:
+      - dialect: SNOWFLAKE
+        expression: LOWER(email)::VARCHAR
+      - dialect: BIGQUERY
+        expression: SAFE_CAST(LOWER(email) AS STRING)
+  description: Normalized email address
+```
 
 ---
 
-## 指标（Metrics）
-业务量化指标，代表求和、平均值、比率等业务计算。分为两类：
+## 6. 指标（Metrics）
 
-- **数据集级指标（`datasets[].metrics`）**：归属单个数据集；表达式引用本数据集字段（单段名称），也可以用 `source.column` 引用源列；完全在本数据集内求解。
+业务量化指标，代表求和、平均值、比率等业务计算。分为两类：
+- **数据集级指标（`datasets[].metrics`）**：归属单个数据集的聚合；表达式使用单段名称引用该数据集已定义字段，以 `source.column` 形式引用底层源列，所有解析逻辑都限定在这个数据集内部。
 - **模型级指标（根节点 `metrics`）**：跨数据集聚合；表达式使用 `dataset.field` 限定字段，可以组合多个数据集。
 
-模型级指标只能通过 `AGG(dataset.metric)` 引用数据集级指标；不支持其他形式的指标嵌套引用。当数据集 `source` 是度量关系时，数据集级指标可以用 `AGG(source.measure)` 引用源度量。参见【指标作用域】、【名称解析】。
+模型级指标只能通过 `AGG(dataset.metric)` 引用数据集级指标；表达式使用 `数据集.字段` 这种多段限定名引用字段，可以组合来自不同数据集的字段。
 
-### 结构定义
+### 6.1 结构定义
+
 | 字段 | 类型 | 是否必填 | 说明 |
 |------|------|----------|------|
 | `name` | string | 是 | 指标唯一标识 |
@@ -377,10 +391,10 @@ expression:
 | `extended_metadata` | object | 否 | 不改变查询结果的元数据 |
 | `nonportable_extensions` | array | 否 | 厂商自定义扩展 |
 
-### 表达式对象
-顶层 `sql` 是可移植标准表达式；厂商变体放在 `nonportable_dialects`。
+#### 6.1.1 expression
 
-```yaml
+使用 `sql` 作为主要、可移植的表达式。可选的厂商专属变体可以放在 `nonportable_dialects` 中提供：
+```
 expression:
   sql: "SUM(order.sales) / COUNT(DISTINCT order.customer_id)"
   nonportable_dialects:
@@ -388,11 +402,12 @@ expression:
       expression: "SAFE_DIVIDE(SUM(order.sales), COUNT(DISTINCT order.customer_id))"
 ```
 
-顶层 `sql` 或 `nonportable_dialects` 至少要有一项；`sql` 才是唯一可移植形式，方言条目不能替代它。
+`sql` 或 `nonportable_dialects` 至少要有一项；`sql` 才是唯一可移植形式，方言条目不能替代它。
 
-### 示例
+### 6.2 示例
+
 **简单聚合指标：**
-```yaml
+```
 - name: total_revenue
   expression:
     sql: SUM(orders.amount)
@@ -405,7 +420,7 @@ expression:
 ```
 
 **跨数据集指标：**
-```yaml
+```
 - name: avg_orders
   expression:
     sql: SUM(orders.amount) / COUNT(DISTINCT customers.id)
@@ -417,10 +432,10 @@ expression:
 ```
 
 ### 指标作用域
-指标可以定义在数据集内，也可以定义在模型根。结构相同，区别在于表达式允许引用的对象和业务意图：
 
-- **数据集级指标**：属于单个数据集，在该数据集关系上聚合；数据集自带度量，可独立查询。
-- **模型级指标**：跨数据集，依靠关联关系组合多个数据集字段。
+指标既可以定义在单个数据集上，也可以定义在模型层级。两种位置的指标结构完全一致；区别在于表达式可引用的对象、以及指标的用途：
+- **数据集级指标 (datasets[].metrics)**：属于单个数据集，基于该数据集的关系定义：对数据集的行做聚合，或是从数据集 `source` 暴露的指标计算而来（规则 7、8）。这样数据集自带指标，并且可以独立被查询。
+- **模型级指标 (metrics)**：覆盖模型内多个数据集：可以组合来自多个数据集的字段。
 
 | | 数据集级 `datasets[].metrics` | 模型级根 `metrics` |
 |---|---|---|
@@ -440,7 +455,7 @@ expression:
 9. Ossie 文档本身不声明哪些源列是度量；校验只检查 `AGG` 语法形式。生成 SQL 的消费方必须拒绝非法引用：在 `AGG` 外部访问度量列、对非度量列使用 `AGG`；不能自动替换 `AGG` 为普通聚合，并且可以拒绝不支持的 source。
 
 **数据集级指标示例：**
-```yaml
+```
 datasets:
   - name: orders
     source: sales.public.orders
@@ -468,13 +483,13 @@ datasets:
         description: Number of orders
         datatype: Integer
 ```
-外部引用：`orders.total_net_amount`、`orders.order_count`。
+消费方引用时写法为：`orders.total_net_amount`、`orders.order_count`。
 
-**基于度量关系 source 的数据集级指标：**
-```yaml
+**基于指标关系的数据集级指标：**
+```
 datasets:
   - name: orders
-    source: sales.semantic.order_metrics   # 度量关系，total_revenue 是度量列
+    source: sales.semantic.order_metrics   # a measure relation: total_revenue is a measure column
     fields:
       - name: order_id
         expression:
@@ -494,10 +509,11 @@ datasets:
           sql: AGG(source.total_revenue) / COUNT(DISTINCT order_id)
         description: Revenue divided by the number of orders
 ```
-这里 `AGG(total_revenue)`、`AGG(region)`、`SUM(source.total_revenue)` 都是非法（规则 7）；字段表达式直接写 `total_revenue` 也非法，字段不能引用度量列。
+在该数据集中，`AGG(total_revenue)`、`AGG(region)` 和 `SUM(source.total_revenue)` 都是非法写法（规则 7）。
+表达式为 `total_revenue` 的字段同样不合法，因为字段表达式不能引用指标列。
 
 **非法数据集级指标示例：**
-```yaml
+```
 datasets:
   - name: orders
     source: sales.public.orders
@@ -513,6 +529,7 @@ datasets:
 ```
 
 #### 作为 source 的度量关系
+
 关系查询接口文档定义：度量关系是至少包含一个度量列的关系。满足下面全部条件时，source 才被视为度量关系（条款编号参考该文档）：
 1. 唯一行多集：查询不管选哪些度量，读取的行集合不变；分组、过滤条件相同时，返回分组结果一致。
 2. 所有非度量列都可以用于所有度量的分组、过滤。
@@ -525,7 +542,8 @@ datasets:
 
 ---
 
-## 扩展元数据（Extended Metadata）
+## 7. 扩展元数据（Extended Metadata）
+
 字段、指标上的 `extended_metadata` 存放可选属性，**不改变查询结果**；实现方不能因为这些配置改变查询结果。 rationale 参考 `extended_metadata.md`。
 
 | 属性 | 适用对象 | 类型 |
@@ -561,7 +579,8 @@ datasets:
 `auto` 让消费方根据查询时间范围自动选择；不支持 `auto` 的工具回退到自己的默认策略。
 
 ### 示例
-```yaml
+
+```
 datasets:
   - name: orders
     source: sales.public.orders
@@ -605,7 +624,7 @@ datasets:
 
 ---
 
-## 不可移植扩展（Non-portable Extensions）
+## 8. 不可移植扩展（Non-portable Extensions）
 `nonportable_extensions` 存放厂商私有状态，用于模型来回转换；这部分不属于 Ossie 可移植行为。
 
 ### 可移植性原则
@@ -617,7 +636,8 @@ datasets:
 核心 schema 不解释 `data` 内部结构，没有保留关键字；`data` 内部完全由厂商定义。校验器只校验 payload 是否合法 JSON，不解释业务含义。消费方保留不认识的扩展数据，也可以忽略它。
 
 ### 结构
-```yaml
+
+```
 nonportable_extensions:
   - vendor_name: string  # 标识厂商/组织的自由文本
     data: object         # 厂商自定义 key-value，值必须是 JSON 可序列化
@@ -636,7 +656,7 @@ nonportable_extensions:
 `vendor_name` 自由字符串，厂商可以自行定义扩展，不需要修改核心规范。已知工具的厂商名称目录参考 `extensions/vendors.md`。
 
 ### 示例
-```yaml
+```
 - vendor_name: DB_VENDOR
   data:
     some_setting: value
@@ -646,7 +666,8 @@ nonportable_extensions:
 
 ---
 
-## 名称解析（Name Resolution）
+## 9. 名称解析（Name Resolution）
+
 Ossie 模型三层名称：
 1. **源列**：表/视图/查询自带列，文档不声明；source 是度量关系时部分列是度量；只有数据集级指标可以在 `AGG` 内部访问度量列。
 2. **数据集字段**：`fields` 里声明的字段；字段定义基于本数据集源列，类似视图 SELECT；数据集对外暴露的接口就是字段。
@@ -664,7 +685,7 @@ Ossie 模型三层名称：
 | 模型级指标表达式 | `dataset.field`：指定数据集字段；`AGG` 内：数据集级指标 `dataset.metric` |
 
 示例：数据集把源列 `o_totalprice` 包装成字段 `total_amount`：
-```yaml
+```
 datasets:
   - name: orders
     source: sales.public.orders   # 源列：o_orderkey, o_custkey, o_totalprice, total_cents
@@ -807,7 +828,8 @@ nonportable_extensions:
 
 ---
 
-## AI 上下文结构（AI Context Structure）
+## 10. AI 上下文结构（AI Context Structure）
+
 `ai_context` 可以是简单字符串，或者结构化对象：
 
 简单字符串：
@@ -837,9 +859,9 @@ ai_context:
 
 ---
 
-## 版本历史
-未发布开发版本内重要变更、迁移影响见 `docs/spec_changes.md`。
+## 11. 版本历史
 
+未发布开发版本内重要变更、迁移影响见 `docs/spec_changes.md`。
 - **0.3.0.dev0**（未发布）：下一个小版本，schema 仍可变，不要生产依赖。
   - 替代 `0.2.0.dev0`；不存在正式 0.2.0 版本。标记 `0.2.0.dev0` 的文档需要升级为 `0.3.0.dev0`。
   - `source` 支持 `kind: table` + `identifier` 列表；字符串形式 source 保留不变；消费方拒绝不识别的 kind。
@@ -866,10 +888,3 @@ ai_context:
   - Agent 上下文支持
 
 ---
-
-## 许可证
-详见 LICENSE 文件。
-
-如果你需要，我接下来可以输出一份：
-- 中文要点摘要（适合给团队分享），或者
-- 一份 Ossie vs LookML / Cube / dbt Semantic Layer 的对比表。

@@ -439,18 +439,21 @@ expression:
 
 | | 数据集级 `datasets[].metrics` | 模型级根 `metrics` |
 |---|---|---|
-| 表达式引用 | 本数据集字段（无限定名）；源列写 `source.column`；在 `AGG` 内可以引用源度量 `source.measure` | 任意数据集字段，`dataset.field`；`AGG` 内可以引用数据集级指标 `dataset.metric` |
+| 表达式引用 | 本数据集声明字段：直接写单段名称 `field`；引用 `source` 原生列：`source.column`；在 `AGG` 内可以引用 `source` 度量：`source.measure` | 任意数据集的字段，使用多段限定名：`dataset.field`；`AGG` 内可以引用数据集级指标 `AGG(dataset.metric)` |
 | 是否跨数据集 | 否 | 是，依靠关联 |
 | 引用方式 | `数据集名.指标名` | `指标名` |
 
 **规则**
-1. 数据集级指标表达式只能引用本数据集声明字段（无限定），以及本数据集源列 `source.column`；不能直接引用其他数据集字段；跨数据集指标必须放在根 `metrics`。
-2. 数据集级指标中，无限定名称指向本数据集字段；`source.column` 指向源列，大小写无关；即使数据集内同名字段存在，`source.amount` 仍然指向源列。
-3. `source` 不是保留字：如果数据集定义了名字叫 `source` 的字段，`source` 优先指向该字段，此时该数据集指标无法引用源列。
-4. 同一个数据集，字段名和数据集级指标名共享命名空间，必须唯一。
-5. 模型级指标引用字段必须写 `dataset.field`，不能直接裸写字段名；不能直接引用源列。
-6. 模型级指标可以用 `AGG(dataset.metric)` 引用数据集级指标；参数必须是单个 `dataset.metric`，并且不能带 `FILTER (WHERE ...)`；不允许其他指标引用方式。
-7. 如果 `source` 是度量关系，数据集级指标可以用 `AGG(source.measure)`；参数必须是单个源度量，不能带 `FILTER`；非度量关系的 source 不允许调用 `AGG`；不能用普通 `SUM` 等直接操作源度量。
+- 数据集级指标的表达式 **只能引用该指标所属数据集自身声明的字段** (使用无限定的单段名称书写，例如 `SUM(net_amount)`)，以及 **数据集 `source` 的列** (以 `source.column` 形式书写，例如 `SUM(source.quantity)`)。**禁止引用其他数据集的字段**；如果一个指标需要跨数据集引用字段，则它属于模型级指标，必须定义在模型根节点的 `metrics` 下。
+- 在数据集级指标中，无限定名称一定指代本数据集声明的字段。`source` 列必须使用 `source` 限定；`source` 大小写不敏感：`source.quantity` 和 `SOURCE.quantity` 指向同一列。即使数据集内已经声明了名为 `amount` 的字段，`source.amount` 仍然指代 `source` 源列。
+- `source` 并不是保留字：字段或数据集本身可以命名为 `source`。如果某个数据集声明了一个名叫 `source` 的字段，那么名称 `source` 就代表该字段，此时该数据集的指标就无法再引用 `source` 列。
+- 同一个数据集内，声明的字段名和数据集级指标名共用同一个命名空间，二者之间名称必须全部唯一，不能冲突。
+- 模型级指标的表达式通过多段限定名 `dataset.field` 引用字段，可以组合来自多个数据集的字段。**不能引用 `source` 源列**。
+- 模型级指标可以通过 `AGG(dataset.metric)` 对数据集级指标求值，示例：`AGG(orders.total_revenue) / COUNT(DISTINCT customers.customer_id)`。传给 `AGG` 的参数必须是对数据集级指标的单次引用，写法为 `dataset.metric`；并且该 `AGG` 调用 **不能附带 `FILTER (WHERE ...)` 子句**。模型级指标不允许以其他任何方式引用指标：直接写 `orders.total_revenue`、对字段做 `AGG`、对模型级指标做 `AGG`，全部非法。
+- 如果 `source` 是指标关系（measure relation），数据集级指标可以使用 `AGG(source.measure)` 对 `source` 的度量求值，示例：`AGG(source.total_revenue) / COUNT(DISTINCT order_id)`。传给 `AGG` 的参数必须是对 `source` 度量的单次引用，写法为 `source.measure`；并且该 `AGG` 调用 **不能附带 `FILTER (WHERE ...)` 子句**。数据集级指标不能以其他任何方式引用 `source` 度量，也不能在其他场景调用 `AGG`：`SUM(source.total_revenue)`、对字段做 `AGG`、对指标做 `AGG` 均为非法。如果 `source` 不是指标关系，数据集范围指标禁止调用 `AGG`。
+
+
+
 8. 调用 `AGG` 的数据集级指标属于派生度量；源度量在查询执行时才计算，不是在模型定义阶段计算；源度量保留它自己的行身份，保证去重语义传递到模型级指标。其他聚合（`COUNT(DISTINCT)` 等）基于数据集行聚合。
 9. Ossie 文档本身不声明哪些源列是度量；校验只检查 `AGG` 语法形式。生成 SQL 的消费方必须拒绝非法引用：在 `AGG` 外部访问度量列、对非度量列使用 `AGG`；不能自动替换 `AGG` 为普通聚合，并且可以拒绝不支持的 source。
 

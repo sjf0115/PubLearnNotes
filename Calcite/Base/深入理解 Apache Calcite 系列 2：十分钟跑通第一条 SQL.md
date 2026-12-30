@@ -135,53 +135,68 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Properties;
 
-public final class DemoSchema {
-  /** 建一个装好三张表的 root schema；姿势 A/B 都用它 */
-  public static SchemaPlus create() throws Exception {
-    Connection c = DriverManager.getConnection("jdbc:calcite:", new Properties());
-    SchemaPlus root = c.unwrap(CalciteConnection.class).getRootSchema();
-    SchemaPlus demo = root.add("DEMO", new AbstractSchema());
+/** 静态工厂：建一个连接，把三张表挂到 DEMO 子 Schema 下，返回 root */
+public class MemorySchema {
 
-    demo.add("USERS", new MemoryTable(
-        new String[]{"ID", "NAME", "REGION", "TENANT_ID"},
-        new SqlTypeName[]{SqlTypeName.INTEGER, SqlTypeName.VARCHAR,
-            SqlTypeName.VARCHAR, SqlTypeName.INTEGER},
-        Arrays.asList(
-            new Object[]{1, "张三", "华东", 100},
-            new Object[]{2, "李四", "华北", 100},
-            new Object[]{3, "王五", "华南", 200})));
+    public static SchemaPlus create() throws Exception {
+        Connection c = DriverManager.getConnection("jdbc:calcite:", new Properties());
+        SchemaPlus root = c.unwrap(CalciteConnection.class).getRootSchema();
+        // AbstractSchema 是抽象类，必须用匿名子类 new AbstractSchema() {}
+        SchemaPlus schemaPlus = root.add("DEMO", new AbstractSchema() {});
 
-    demo.add("PRODUCTS", new MemoryTable(
-        new String[]{"ID", "TITLE", "CATEGORY", "PRICE"},
-        new SqlTypeName[]{SqlTypeName.INTEGER, SqlTypeName.VARCHAR,
-            SqlTypeName.VARCHAR, SqlTypeName.DECIMAL},
-        Arrays.asList(
-            new Object[]{10, "机械键盘", "外设", new BigDecimal("399.00")},
-            new Object[]{11, "显示器", "外设", new BigDecimal("1299.00")},
-            new Object[]{12, "咖啡豆", "食品", new BigDecimal("89.00")})));
+        // 1. USERS 表
+        schemaPlus.add("USERS", new MemoryTable(
+                new String[]{"ID", "NAME", "REGION", "TENANT_ID"},
+                new SqlTypeName[]{
+                        SqlTypeName.INTEGER, SqlTypeName.VARCHAR,
+                        SqlTypeName.VARCHAR, SqlTypeName.INTEGER
+                },
+                Arrays.asList(
+                        new Object[]{1, "张三", "华东", 100},
+                        new Object[]{2, "李四", "华北", 100},
+                        new Object[]{3, "王五", "华南", 200})
+                )
+        );
 
-    demo.add("ORDERS", new MemoryTable(
-        new String[]{"ID", "USER_ID", "PRODUCT_ID", "AMOUNT", "ORDER_DATE", "TENANT_ID"},
-        new SqlTypeName[]{SqlTypeName.INTEGER, SqlTypeName.INTEGER, SqlTypeName.INTEGER,
-            SqlTypeName.DECIMAL, SqlTypeName.DATE, SqlTypeName.INTEGER},
-        Arrays.asList(
-            new Object[]{1000, 1, 10, new BigDecimal("399.00"),
-                (int) LocalDate.of(2026, 12, 1).toEpochDay(), 100},
-            new Object[]{1001, 1, 12, new BigDecimal("178.00"),
-                (int) LocalDate.of(2026, 12, 2).toEpochDay(), 100},
-            new Object[]{1002, 2, 11, new BigDecimal("1299.00"),
-                (int) LocalDate.of(2026, 12, 3).toEpochDay(), 100},
-            new Object[]{1003, 3, 10, new BigDecimal("798.00"),
-                (int) LocalDate.of(2026, 12, 4).toEpochDay(), 200})));
-    return root;
-  }
+        // 2. PRODUCTS 表
+        schemaPlus.add("PRODUCTS", new MemoryTable(
+                new String[]{"ID", "TITLE", "CATEGORY", "PRICE"},
+                new SqlTypeName[]{
+                        SqlTypeName.INTEGER, SqlTypeName.VARCHAR,
+                        SqlTypeName.VARCHAR, SqlTypeName.DECIMAL
+                },
+                Arrays.asList(
+                        new Object[]{10, "机械键盘", "外设", new BigDecimal("399.00")},
+                        new Object[]{11, "显示器", "外设", new BigDecimal("1299.00")},
+                        new Object[]{12, "咖啡豆", "食品", new BigDecimal("89.00")})
+                )
+        );
+
+        // 3. ORDERS 表
+        schemaPlus.add("ORDERS", new MemoryTable(
+                new String[]{"ID", "USER_ID", "PRODUCT_ID", "AMOUNT", "ORDER_DATE", "TENANT_ID"},
+                new SqlTypeName[]{
+                        SqlTypeName.INTEGER, SqlTypeName.INTEGER, SqlTypeName.INTEGER,
+                        SqlTypeName.DECIMAL, SqlTypeName.DATE, SqlTypeName.INTEGER
+                },
+                Arrays.asList(
+                        new Object[]{1000, 1, 10, new BigDecimal("399.00"),
+                                (int) LocalDate.of(2026, 12, 1).toEpochDay(), 100},
+                        new Object[]{1001, 1, 12, new BigDecimal("178.00"),
+                                (int) LocalDate.of(2026, 12, 2).toEpochDay(), 100},
+                        new Object[]{1002, 2, 11, new BigDecimal("1299.00"),
+                                (int) LocalDate.of(2026, 12, 3).toEpochDay(), 100},
+                        new Object[]{1003, 3, 10, new BigDecimal("798.00"),
+                                (int) LocalDate.of(2026, 12, 4).toEpochDay(), 200})
+                )
+        );
+        return root;
+    }
 }
 ```
-
 注意三个细节，都是新手第一坑：
-
-- **注册子 Schema 用 `root.add("DEMO", new AbstractSchema())`**。`SchemaPlus` 没有 `addSubSchema(String)` 方法（老版本博客常见此写法，1.42.0 已实测编译不过）；`add(String, Schema)` 返回挂好的 `SchemaPlus`。
-- **表名/字段名全大写注册**。默认 Lex（ORACLE 风格）未加引号标识符转大写；MYSQL Lex 保留原样但匹配大小写不敏感（详见第 8 节与第 3 篇）。大写注册在两种 Lex 下都最省心。
+- **注册子 Schema 用 `root.add("DEMO", new AbstractSchema())`**。`SchemaPlus` 没有 `addSubSchema(String)` 方法；`add(String, Schema)` 返回挂好的 `SchemaPlus`。
+- **表名/字段名全大写注册**。默认 Lex（ORACLE 风格）未加引号标识符转大写；MYSQL Lex 保留原样但匹配大小写不敏感。大写注册在两种 Lex 下都最省心。
 - Schema 名 `DEMO` 同理。查询时写 `demo.orders`、`DEMO.ORDERS` 都能命中（MYSQL Lex），但 `orders`（不带 schema）不行——默认 schema 是 root，root 下没有 orders；可用 `conn.setSchema("DEMO")` 切换默认 schema。
 
 ## 4. 姿势 A：JDBC 直连（最短路径）
@@ -189,11 +204,10 @@ public final class DemoSchema {
 ```java
 Properties info = new Properties();
 info.setProperty("lex", "MYSQL");   // 反引号引用、大小写策略宽松，后文解释
-Connection conn = DriverManager.getConnection(
-    "jdbc:calcite:", info);
+Connection conn = DriverManager.getConnection("jdbc:calcite:", info);
 SchemaPlus root = conn.unwrap(CalciteConnection.class).getRootSchema();
-SchemaPlus demo = root.add("DEMO", new AbstractSchema());
-// ... 用 3.3 节 DemoSchema 的表定义注册三张表（略，同上）...
+SchemaPlus demo = root.add("DEMO", new AbstractSchema() {});
+// ... 用 3.3 节 MemorySchema 的表定义把三张表注册到 demo（略，同上）...
 conn.setSchema("DEMO");
 
 ResultSet rs = conn.createStatement().executeQuery(
@@ -230,13 +244,16 @@ import org.apache.calcite.tools.FrameworkConfig;
 import org.apache.calcite.tools.Planner;
 import org.apache.calcite.tools.Program;
 import org.apache.calcite.tools.Programs;
+import org.apache.calcite.tools.RelBuilder;
 import org.apache.calcite.tools.RuleSets;
+import org.apache.calcite.rel.core.JoinRelType;
 import org.apache.calcite.rel.rules.CoreRules;
+import org.apache.calcite.sql.fun.SqlStdOperatorTable;
 
 public class FiveStages {
   public static void main(String[] args) throws Exception {
     FrameworkConfig config = Frameworks.newConfigBuilder()
-        .defaultSchema(DemoSchema.create().getSubSchema("DEMO"))
+        .defaultSchema(MemorySchema.create().getSubSchema("DEMO"))
         .parserConfig(SqlParser.config().withLex(Lex.MYSQL))
         .build();
     Planner planner = Frameworks.getPlanner(config);

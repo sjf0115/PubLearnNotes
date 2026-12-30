@@ -103,7 +103,7 @@ graph TB
 **场景五：SQL 方言转换 / 迁移**
 借助 Calcite 的解析与"反向输出"（RelNode → SQL）能力，可以把一种方言的 SQL 转成另一种方言，用于数据库迁移工具、双跑校验等。
 
-> **一个关键认知**：用 Calcite **不等于**用它的执行引擎，甚至**不等于执行 SQL**。血缘分析、方言转换这类场景只用前几段就停了。理解这一点，你才能看懂为什么那么多不跑 SQL 的系统也在用 Calcite。
+> **一个关键认知**：用 Calcite **不等于** 用它的执行引擎，甚至 **不等于执行 SQL**。血缘分析、方言转换这类场景只用前几段就停了。理解这一点，你才能看懂为什么那么多不跑 SQL 的系统也在用 Calcite。
 
 ### 4.1 谁在用 Calcite
 
@@ -163,8 +163,7 @@ graph LR
 
 ## 6. 重要概念全解
 
-这一节是本篇的重点。Calcite 的概念看似繁多，其实可以分成**四层**来理解。先建立分层地图，再逐个拆解：
-
+这一节是本篇的重点。Calcite 的概念看似繁多，其实可以分成 **四层** 来理解。先建立分层地图，再逐个拆解：
 ```mermaid
 graph TB
     subgraph L1["元数据层 描述数据长什么样"]
@@ -202,69 +201,53 @@ graph TB
 
 ### 6.1 元数据层：描述"数据长什么样"
 
-**Schema（模式 / 命名空间）**
-Table 和 Function 的命名空间，可类比传统数据库里的 **Database**。Schema 可以嵌套，顶层是 root，自定义 Schema 是 root 的 subSchema。官方 Background 示例中 `rootSchema.add("hr", schema)` 就是把一个名为 `hr` 的子 Schema 挂到根下。
-
-**Table（表）**
-数据库里的表。它要描述自己有哪些列、每列什么类型（元数据），还要能提供数据本身。Calcite 用 `getRowType()` 描述结构、用 `scan()` 提供数据。
-
-**Adapter（适配器）**
-把某个具体数据源（内存、CSV、JDBC、Redis、MongoDB……）适配成 Calcite 的 Schema + Table 的那套代码。这是接入新数据源的核心工作。官方提供了多个 Adapter 范例，其中 `example/csv` 是学写 Adapter 的最佳教材。
-
-**Model（模型配置）**
-用 JSON 文件声明"有哪些 Schema、每个 Schema 用什么工厂创建、默认 Schema 是谁"。连接串 `jdbc:calcite:model=model.json` 就是加载模型文件。当然也可以像例子那样纯代码注册，不用 JSON。
-
-**SchemaFactory（模式工厂）**
-在 Model 里通过 `factory` 字段指定，负责根据配置参数创建出 Schema 实例。写自定义 Adapter 时通常要实现它。
+- **Schema（模式 / 命名空间）**
+  - Table 和 Function 的命名空间，可类比传统数据库里的 **Database**。Schema 可以嵌套，顶层是 root，自定义 Schema 是 root 的 subSchema。官方 Background 示例中 `rootSchema.add("hr", schema)` 就是把一个名为 `hr` 的子 Schema 挂到根下。
+- **Table（表）**
+  - 数据库里的表。它要描述自己有哪些列、每列什么类型（元数据），还要能提供数据本身。Calcite 用 `getRowType()` 描述结构、用 `scan()` 提供数据。
+- **Adapter（适配器）**
+  - 把某个具体数据源（内存、CSV、JDBC、Redis、MongoDB……）适配成 Calcite 的 Schema + Table 的那套代码。这是接入新数据源的核心工作。官方提供了多个 Adapter 范例，其中 `example/csv` 是学写 Adapter 的最佳教材。
+- **Model（模型配置）**
+  - 用 JSON 文件声明"有哪些 Schema、每个 Schema 用什么工厂创建、默认 Schema 是谁"。连接串 `jdbc:calcite:model=model.json` 就是加载模型文件。当然也可以像例子那样纯代码注册，不用 JSON。
+- **SchemaFactory（模式工厂）**
+  - 在 Model 里通过 `factory` 字段指定，负责根据配置参数创建出 Schema 实例。写自定义 Adapter 时通常要实现它。
 
 ### 6.2 表示层：描述"查询长什么样"
 
-**SqlNode（SQL 语法树节点）**
-① 解析阶段的产物，是 SQL 文本的树形表示。`SELECT`、`FROM`、`WHERE` 各对应一种 SqlNode。它只反映**语法**，不含语义（不知道表是否存在、列是什么类型）。
-
-**RelNode（关系算子节点）**
-③ 转换阶段的产物，也是 Calcite 的**核心 IR（中间表示）**。官方 Algebra 文档开宗明义：*"Relational algebra is at the heart of Calcite. Every query is represented as a tree of relational operators."*（关系代数是 Calcite 的核心，每个查询都表示为一棵关系算子树。）常见的 RelNode 有 `TableScan`（扫描）、`Filter`（过滤）、`Project`（投影）、`Join`（连接）、`Aggregate`（聚合）、`Sort`（排序）。以 `Logical` 开头的（如 `LogicalTableScan`）是逻辑算子，优化后变成物理算子（如 `EnumerableTableScan`）。
-
-一个关键的表示细节：RelNode 里**列用序号 `$N` 引用，而不是列名**。例如官方例子里 `LogicalProject(DEPTNO=[$7], ENAME=[$1])` 表示"取输入的第 7 列当作 DEPTNO、第 1 列当作 ENAME"。理解"关系代数 IR 里没有列名只有序号"，是看懂一切改写与规则的钥匙。
-
-**RexNode（行表达式节点）**
-RelNode 描述"算子之间的关系"，RexNode 描述"一行内部的表达式"，是 IR 的另一半。比如 `Filter` 的条件 `age > 18`、`Project` 的计算 `price * 0.9` 都是 RexNode。记忆口诀：**RelNode 管行与行、算子与算子；RexNode 管一行之内的字段运算。**
-
-**RelBuilder（关系代数构建器）**
-不写 SQL、直接用 API 拼 RelNode 树的工具。官方 Algebra 文档用它演示：`builder.scan("EMP").project(builder.field("DEPTNO"), builder.field("ENAME")).build()` 就构造出了等价于 `SELECT deptno, ename FROM emp` 的关系树。适合程序化生成查询、规则开发。
+- **SqlNode（SQL 语法树节点）**
+  - ① 解析阶段的产物，是 SQL 文本的树形表示。`SELECT`、`FROM`、`WHERE` 各对应一种 SqlNode。它只反映 **语法**，不含语义（不知道表是否存在、列是什么类型）。
+- **RelNode（关系算子节点）**
+  - ③ 转换阶段的产物，也是 Calcite 的 **核心 IR（中间表示）**。官方 Algebra 文档开宗明义：*"Relational algebra is at the heart of Calcite. Every query is represented as a tree of relational operators."* 关系代数是 Calcite 的核心，每个查询都表示为一棵关系算子树。常见的 RelNode 有 `TableScan`（扫描）、`Filter`（过滤）、`Project`（投影）、`Join`（连接）、`Aggregate`（聚合）、`Sort`（排序）。以 `Logical` 开头的（如 `LogicalTableScan`）是逻辑算子，优化后变成物理算子（如 `EnumerableTableScan`）。
+  - 一个关键的表示细节：RelNode 里 **列用序号 `$N` 引用，而不是列名**。例如官方例子里 `LogicalProject(DEPTNO=[$7], ENAME=[$1])` 表示"取输入的第 7 列当作 DEPTNO、第 1 列当作 ENAME"。理解"关系代数 IR 里没有列名只有序号"，是看懂一切改写与规则的钥匙。
+- **RexNode（行表达式节点）**
+  - RelNode 描述"算子之间的关系"，RexNode 描述"一行内部的表达式"，是 IR 的另一半。比如 `Filter` 的条件 `age > 18`、`Project` 的计算 `price * 0.9` 都是 RexNode。记忆口诀：**RelNode 管行与行、算子与算子；RexNode 管一行之内的字段运算。**
+- **RelBuilder（关系代数构建器）**
+  - 不写 SQL、直接用 API 拼 RelNode 树的工具。官方 Algebra 文档用它演示：`builder.scan("EMP").project(builder.field("DEPTNO"), builder.field("ENAME")).build()` 就构造出了等价于 `SELECT deptno, ename FROM emp` 的关系树。适合程序化生成查询、规则开发。
 
 ### 6.3 优化层：描述"怎么把查询变优"
 
-**RelOptRule（优化规则）**
-优化器的最小工作单位。官方定义：*"Planner rules transform expression trees using mathematical identities that preserve semantics."*（规划规则用保持语义的数学恒等式来变换表达式树。）例如"把 Filter 推进 Inner Join 的某一侧"就是一条规则。Calcite 内置数百条规则，你也可以注册自己的规则、算子、代价模型和统计信息。
-
-**Planner（优化器 / 规划器）**
-驱动规则、搜索最优计划的引擎。Calcite 提供两种：
-
-- **HepPlanner**：规则驱动（RBO），按顺序启发式地应用规则，快但不看代价；
-- **VolcanoPlanner**：代价驱动（CBO），基于 Volcano/Cascades 框架，用代价模型在多个等价计划中搜索最优解。
-
-官方描述优化过程：*"Calcite optimizes queries by repeatedly applying planner rules... A cost model guides the process."*（Calcite 通过反复应用规则来优化查询，代价模型引导整个过程。）
-
-**Convention（约定）与 Trait（特征）**
-Trait 是 RelNode 的"物理属性标签"，Convention 是最重要的一种 Trait，表示"这个算子由哪套执行体系来实现"。优化过程本质上就是把逻辑算子（`Convention.NONE`）逐步转换成目标 Convention 的物理算子（如 `EnumerableConvention`）。第 5 节"事实二"说的解耦就靠它。
-
-**Cost Model & Statistics（代价模型与统计信息）**
-CBO 判断"哪个计划更优"的依据。统计信息包括表行数、列的选择性、直方图等，代价模型据此估算每个算子的开销。这两者同样是可扩展的。
+- **RelOptRule（优化规则）**
+  - 优化器的最小工作单位。官方定义：*"Planner rules transform expression trees using mathematical identities that preserve semantics."*（规划规则用保持语义的数学恒等式来变换表达式树。）例如"把 Filter 推进 Inner Join 的某一侧"就是一条规则。Calcite 内置数百条规则，你也可以注册自己的规则、算子、代价模型和统计信息。
+- **Planner（优化器 / 规划器）**
+  - 驱动规则、搜索最优计划的引擎。Calcite 提供两种：
+    - **HepPlanner**：规则驱动（RBO），按顺序启发式地应用规则，快但不看代价；
+    - **VolcanoPlanner**：代价驱动（CBO），基于 Volcano/Cascades 框架，用代价模型在多个等价计划中搜索最优解。
+  - 官方描述优化过程：*"Calcite optimizes queries by repeatedly applying planner rules... A cost model guides the process."*（Calcite 通过反复应用规则来优化查询，代价模型引导整个过程。）
+- **Convention（约定）与 Trait（特征）**
+  - Trait 是 RelNode 的"物理属性标签"，Convention 是最重要的一种 Trait，表示"这个算子由哪套执行体系来实现"。优化过程本质上就是把逻辑算子（`Convention.NONE`）逐步转换成目标 Convention 的物理算子（如 `EnumerableConvention`）。第 5 节"事实二"说的解耦就靠它。
+- **Cost Model & Statistics（代价模型与统计信息）**
+  - CBO 判断"哪个计划更优"的依据。统计信息包括表行数、列的选择性、直方图等，代价模型据此估算每个算子的开销。这两者同样是可扩展的。
 
 ### 6.4 执行与服务层：描述"怎么跑出结果"
 
-**Enumerable / Enumerator（可枚举 / 迭代器）**
-Calcite 自带的单机执行引擎基于 **linq4j**（一个 LINQ 风格的 Java 集合查询库）。`Enumerable` 是数据源句柄，`Enumerator` 是游标式迭代器（`moveNext()` 移动、`current()` 取值）。默认执行引擎会把物理计划编译成 Java 代码，用这套迭代器逐行产出结果。
-
-**Avatica（JDBC 服务框架）**
-Calcite 的子项目，提供 JDBC 驱动框架和 wire protocol，让你能把 Calcite 做成一个**远程 JDBC 服务**——客户端用标准 JDBC 连接，服务端用 Calcite 处理。支持本地和远程两种驱动。
-
-**SqlDialect（SQL 方言）**
-描述某个数据库/引擎的 SQL 语法风格（标识符引用符、类型名、函数差异等）。它既用于解析（把哪种方言的 SQL 读进来），也用于"反向输出"（把 RelNode 再 unparse 成某种方言的 SQL 字符串），是方言转换场景的基础。
-
-**Lex（词法风格）**
-控制标识符大小写、引用符号等词法策略，如 `JAVA`、`MYSQL`、`ORACLE`。官方示例 `info.setProperty("lex", "JAVA")` 就是在设置它。这是新手"表明明注册了却找不到"报错的高频原因。
+- **Enumerable / Enumerator（可枚举 / 迭代器）**
+  - Calcite 自带的单机执行引擎基于 **linq4j**（一个 LINQ 风格的 Java 集合查询库）。`Enumerable` 是数据源句柄，`Enumerator` 是游标式迭代器（`moveNext()` 移动、`current()` 取值）。默认执行引擎会把物理计划编译成 Java 代码，用这套迭代器逐行产出结果。
+- **Avatica（JDBC 服务框架）**
+  - Calcite 的子项目，提供 JDBC 驱动框架和 wire protocol，让你能把 Calcite 做成一个**远程 JDBC 服务**——客户端用标准 JDBC 连接，服务端用 Calcite 处理。支持本地和远程两种驱动。
+- **SqlDialect（SQL 方言）**
+  - 描述某个数据库/引擎的 SQL 语法风格（标识符引用符、类型名、函数差异等）。它既用于解析（把哪种方言的 SQL 读进来），也用于"反向输出"（把 RelNode 再 unparse 成某种方言的 SQL 字符串），是方言转换场景的基础。
+- **Lex（词法风格）**
+  - 控制标识符大小写、引用符号等词法策略，如 `JAVA`、`MYSQL`、`ORACLE`。官方示例 `info.setProperty("lex", "JAVA")` 就是在设置它。这是新手"表明明注册了却找不到"报错的高频原因。
 
 ### 6.5 概念速查表
 
@@ -300,28 +283,6 @@ Calcite 的子项目，提供 JDBC 驱动框架和 wire protocol，让你能把 
 | **calcite-babel** | "巴别塔"超宽容 Parser，一种解析器兼容多方言语法 |
 | **avatica**（子项目） | JDBC 驱动框架、wire protocol |
 | calcite-csv / file / mongodb / druid / elasticsearch / redis / kafka … | 官方 Adapter 范例，**学写 Adapter 的最佳教材** |
-
-`calcite-core` 内部按流水线阶段分包，和第 5 节的总图一一对应：
-
-```
-core/src/main/java/org/apache/calcite/
-├── sql/            ← ① SqlNode 家族、SqlParser、SqlOperator、方言(SqlDialect)
-│   ├── validate/   ← ② SqlValidatorImpl、Scope、Namespace
-│   ├── fun/        ←    函数/操作符定义与类型推导
-│   └── type/       ←    类型系统
-├── sql2rel/        ← ③ SqlToRelConverter、RelDecorrelator
-├── rel/            ←    RelNode 家族（IR 本体）
-│   ├── core/       ←    LogicalFilter/Project/Join/Aggregate...
-│   ├── rules/      ← ④ 数百条优化规则
-│   ├── metadata/   ←    RelMetadataQuery：行数/选择性/列血缘等元数据
-│   └── type/       ←    RelDataType（行类型）
-├── rex/            ←    RexNode：行内表达式（IR 的另一半）
-├── plan/           ← ④ HepPlanner、VolcanoPlanner、RelOptRule、Trait
-├── adapter/        ←    Schema/Table 抽象与 JDBC adapter
-│   └── enumerable/ ← ⑤ 默认执行引擎（代码生成）
-├── prepare/        ←    PlannerImpl：把五阶段串起来的"总装车间"
-└── tools/          ←    Frameworks/RelBuilder 等开发者门面
-```
 
 读源码建议：**不要从第一行顺读**，而是沿着一条 SQL 的执行路径打断点单步走。生成代码（Parser 由 JavaCC 生成、执行代码由 Janino 生成）看模板不看生成物。
 

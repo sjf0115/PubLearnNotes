@@ -59,20 +59,20 @@
 
 ### 2.1 结构定义
 
-| 字段 | 类型 | 是否必填 | 说明 |
-|------|------|----------|------|
-| `version` | string | 是 | Apache Ossie 规范版本（`0.3.0.dev0`） |
-| `name` | string | 是 | 语义模型唯一标识 |
-| `description` | string | 否 | 可读描述 |
-| `ai_context` | string / object | 否 | 给 AI 工具使用的附加上下文（例如自定义提示） |
+| 字段 | 类型 | 是否必填 | 说明                                  |
+|------|------|----------|-------------------------------------|
+| `version` | string | 是 | Apache Ossie 规范版本（`0.3.0.dev0`）     |
+| `name` | string | 是 | 语义模型唯一标识                            |
+| `description` | string | 否 | 供人阅读的描述信息                           |
+| `ai_context` | string / object | 否 | 给 AI 工具使用的附加上下文（例如，`instructions`）  |
 | `datasets` | array | 是 | 逻辑数据集集合（事实表、维度表） |
-| `relationships` | array | 否 | 定义逻辑数据集之间的关联 |
-| `metrics` | array | 否 | 模型级指标：跨数据集聚合、需要感知跨数据集概念的指标；参见【指标作用域】 |
-| `nonportable_extensions` | array | 否 | 厂商自定义属性，用于扩展 |
+| `relationships` | array | 否 | 定义逻辑数据集之间的关联                        |
+| `metrics` | array | 否 | 模型级指标：适用于跨数据集聚合，或是需要感知跨数据集语义的指标 |
+| `nonportable_extensions` | array | 否 | 厂商自定义扩展属性，用于能力拓展  |
 
 ### 2.2 示例
 
-```
+```yaml
 version: 0.3.0.dev0
 name: sales_analytics
 description: Sales and customer analytics model
@@ -90,7 +90,7 @@ nonportable_extensions:
       models_path: models/semantic
 ```
 
-等价 JSON：
+等价与如下 JSON：
 ```json
 {
   "version": "0.3.0.dev0",
@@ -100,38 +100,35 @@ nonportable_extensions:
   ]
 }
 ```
+> 该语义模型只有一个逻辑数据集 `orders`，对应 `sales.public.orders` 物理表
 
-### 2.3 旧文档格式迁移
+### 2.3 注意
 
-这份未发布的 `0.3.0.dev0` 规范存在破坏性变更：早期版本和开发快照使用 `semantic_model` 数组包裹；当前模式只接受根平铺结构，不再接受数组或外层包装对象。
-
-迁移单模型文档：将模型属性移到根节点，删掉 `semantic_model`；版本标记为 `0.3.0.dev0`。移除根层级的 `dialects`、`vendors`；表达式内的方言、厂商信息保留在 `nonportable_extensions`。多模型场景拆成一文档一模型，逐个校验。空模型数组不能生成合法文档。保留原有内容和不可移植扩展，拆分文档时不能静默只取第一条、覆盖文件。
-
-对于【本体映射】`ontology/ontology.md#ontology-mappings`，每一个内嵌模型都必须是一份完整的核心文档。
+早期版本和开发快照使用 `semantic_model` 数组包裹；当前模式只接受根平铺结构，不再接受数组或外层包装对象。
 
 ---
 
 ## 3. 数据集（Datasets）
 
-逻辑数据集用来表示业务实体或者业务概念（事实表、维度表），它包含字段，并且定义数据结构。
+逻辑数据集 `datasets` 用来表示业务实体或者业务概念（事实表、维度表），包含字段并定义数据结构。
 
 ### 3.1 结构定义
 
-| 字段 | 类型 | 是否必填 | 说明 |
-|------|------|----------|------|
-| `name` | string | 是 | 数据集唯一标识 |
-| `source` | string / object | 是 | 表、视图引用，或者一段查询；详见【Source】 |
-| `primary_key` | array | 否 | 唯一标识行的数据集字段列表，每个字段只写一次 |
-| `unique_keys` | array of arrays | 否 | 唯一键集合，每一项是字段列表 |
-| `description` | string | 否 | 可读描述 |
-| `ai_context` | string / object | 否 | AI 工具附加上下文（同义词、业务术语） |
-| `fields` | array | 否 | 行级属性，用于分组、过滤、指标表达式 |
-| `metrics` | array | 否 | 数据集级指标：语义归属该数据集；表达式可以直接引用本数据集字段，也可以用 `source.column` 引用源表列；当 `source` 是度量关系时，可以用 `AGG(source.measure)` 引用度量。参见【指标作用域】 |
-| `nonportable_extensions` | array | 否 | 厂商自定义属性 |
+| 字段 | 类型 | 是否必填 | 说明                                                                                                                                       |
+|------|------|----------|------------------------------------------------------------------------------------------------------------------------------------------|
+| `name` | string | 是 | 数据集唯一标识                                                                                                                                  |
+| `source` | string / object | 是 | 对表、视图的引用，或者一段查询；详见【Source】                                                                                                               |
+| `primary_key` | array | 否 | 唯一标识一行的数据集字段列表，每个字段只能写一次                                                                                                                 |
+| `unique_keys` | array of arrays | 否 | 唯一键定义的数组；每一项都是字段列表，列表内每个字段仅出现一次                                                                                                          |
+| `description` | string | 否 | 供人阅读的描述                                                                                                                                  |
+| `ai_context` | string / object | 否 | 供 AI 工具使用的附加上下文（例如同义词、业务常用术语）                                                                                                            |
+| `fields` | array | 否 | 行级属性，用于分组、过滤或者指标表达式中                                                                                                                     |
+| `metrics` | array | 否 | 数据集级指标：语义上归属数据集；指标表达式可直接使用单段名称引用本数据集声明的字段 `fields`，也可以用 `source.column` 引用源列；当 `source` 是度量关系时，可以用 `AGG(source.measure)` 引用度量。参见【指标作用域】 |
+| `nonportable_extensions` | array | 否 | 厂商自定义属性                                                                                                                                  |
 
-#### 3.1.1 Source（数据源）
+#### 3.1.1 Source
 
-`source` 可以是个字符串，或者是带 `kind` 的对象：
+`source` 是逻辑数据集（dataset）到物理数据位置的“指针/锚点”，描述逻辑数据集在数据库里实际叫什么、在哪。`source` 可以是个字符串，或者是带 `kind` 的对象：
 ```
 # 字符串形式：表/视图引用，或者一段查询
 source: sales.public.orders
@@ -141,8 +138,8 @@ source:
   kind: table
   identifier: [sales, public, orders]
 ```
-- 字符串 `source` 可以代表表、视图，也可以是一段查询；解析逻辑由消费方决定。
-- `kind: table`：表示指向一张表或者视图。`identifier` 是由非空字符串组成的有序列表；每一段代表一个原始名称，列表最后一段是表 / 视图名称，前面的片段不强制代表 catalog 或者 schema 层级。
+- 字符串形式 `source` 可以是一个表或者视图，也可以是一段查询；解析逻辑由消费方决定。
+- `kind: table`：表示指向一张表或者视图。`identifier` 是由非空字符串组成的有序列表；每一段代表一个原始名称，列表最后一段是表/视图名称，前面的片段不强制代表 catalog 或者 schema 层级。
 - 消费方遇到自身不支持的 `kind` 类型时，必须拒绝该数据源。
 
 #### 3.1.2 主键
@@ -170,7 +167,7 @@ unique_keys:
 
 ### 3.2 示例
 
-```
+```yaml
 datasets:
   - name: orders
     source: sales.public.orders
@@ -200,23 +197,23 @@ datasets:
 
 ## 4. 关联关系（Relationships）
 
-关系（Relationship）通过字段之间的等值条件，把多个逻辑数据集关联起来，支持单字段键与复合键。
+关联关系（Relationship）通过字段之间的等值条件，把多个逻辑数据集关联起来，支持单字段键与复合键。
 
 ### 4.1 结构定义
 
-| 字段 | 类型 | 是否必填 | 说明 |
-|------|------|----------|------|
-| `name` | string | 是 | 关联唯一标识 |
-| `from` | string | 是 | 包含 `from_columns` 的逻辑数据集 |
-| `to` | string | 是 | 包含 `to_columns` 的逻辑数据集 |
-| `from_columns` | array | 是 | `from` 数据集内的字段名列表 |
-| `to_columns` | array | 是 | `to` 数据集内的字段名列表 |
-| `cardinality` | string（枚举） | 否 | `ManyToOne` / `OneToMany` / `OneToOne`；|
-| `ai_context` | string / object | 否 | AI 附加上下文 |
-| `nonportable_extensions` | array | 否 | 厂商自定义扩展 |
+| 字段 | 类型 | 是否必填 | 说明                                                        |
+|------|------|----------|-----------------------------------------------------------|
+| `name` | string | 是 | 关联关系唯一标识                                                  |
+| `from` | string | 是 | 包含 `from_columns` 的逻辑数据集                                  |
+| `to` | string | 是 | 包含 `to_columns` 的逻辑数据集                                    |
+| `from_columns` | array | 是 | `from` 数据集内的字段名列表                                         |
+| `to_columns` | array | 是 | `to` 数据集内的字段名列表                                           |
+| `cardinality` | string（枚举） | 否 | 基数，描述两边匹配行的最大数量关系：`ManyToOne` / `OneToMany` / `OneToOne`； |
+| `ai_context` | string / object | 否 | AI 附加上下文                                                  |
+| `nonportable_extensions` | array | 否 | 厂商自定义扩展                                                   |
 
 重要说明：
-- `from_columns`、`to_columns`：里面存放的是数据集声明的字段名称，不是源表原始列
+- `from_columns`、`to_columns`：里面存放的是数据集声明的字段名称，不是 `source` 指向表/视图中的原始列
   - 两个数组长度必须相等，字段顺序一一对应。
   - 单列关联，数组内只放一个字段；复合关联放多个字段。
 - `Cardinality`：基数，描述两边匹配行的最大数量关系
@@ -672,9 +669,9 @@ nonportable_extensions:
 ## 9. 名称解析（Name Resolution）
 
 Ossie 模型三层名称：
-1. **源列**：表/视图/查询自带列，文档不声明；source 是度量关系时部分列是度量；只有数据集级指标可以在 `AGG` 内部访问度量列。
-2. **数据集字段**：`fields` 里声明的字段；字段定义基于本数据集源列，类似视图 SELECT；数据集对外暴露的接口就是字段。
-3. **指标**：数据集级指标、模型级指标；数据集级指标还可以引用本数据集源列 `source.column`，以及 `AGG(source.measure)`。
+- **源列**：由数据集所引用的表、视图或者是 `source` 中查询。Ossie 文档不会声明这些列。如果数据源是度量关系（measure relation），它的部分列属于度量值；这类列 **只能由数据集维度的指标在 `AGG` 内部引用**。
+- **数据集字段**：在数据集的 `fields` 中显式声明的字段。每个字段都基于该数据集的源列来定义，逻辑上和视图的 `SELECT` 列表一样：只能引用 `FROM` 子句对应的列。数据集字段就是这个数据集对外的公开接口。
+- **指标**：分为数据集级指标（`datasets[].metrics`）和模型级指标(`metrics`)，二者都基于数据集字段定义。数据集级指标还可以直接使用本数据集的源列，写法为 `source.column`，并可以通过 `AGG(source.measure)` 对源度量列做聚合计算。
 
 除了数据集自己的字段、数据集级指标，外部不能穿透数据集直接访问源列。数据集没有声明字段时，主键、关联、模型级指标都无法引用它。
 
@@ -738,109 +735,14 @@ metrics:
 
 ---
 
-## 完整示例
-一份包含全部组件的语义模型：
-```yaml
-version: 0.3.0.dev0
-name: ecommerce_analytics
-description: E-commerce sales and customer analytics
-ai_context:
-  instructions: "Use this model for analyzing sales trends, customer behavior, and product performance"
-
-datasets:
-  - name: orders
-    source: sales.public.orders
-    primary_key: [order_id]
-    description: Customer orders
-    fields:
-      - name: order_id
-        expression:
-          sql: order_id
-        description: Order identifier
-
-      - name: customer_id
-        expression:
-          sql: customer_id
-        description: Customer identifier
-
-      - name: order_date
-        expression:
-          sql: order_date
-        datatype: Date
-        dimension:
-          is_time: true
-        description: Order date
-
-      - name: amount
-        expression:
-          sql: amount
-        description: Order amount
-
-    metrics:
-      - name: total_amount
-        expression:
-          sql: SUM(amount)
-        description: Total order amount
-        datatype: Decimal
-
-  - name: customers
-    source: sales.public.customers
-    primary_key: [id]
-    description: Customer information
-    fields:
-      - name: id
-        expression:
-          sql: id
-        description: Customer identifier
-
-      - name: email
-        expression:
-          sql: email
-        description: Customer email
-
-    metrics:
-      - name: customer_count
-        expression:
-          sql: COUNT(DISTINCT id)
-        description: Total number of customers
-        datatype: Integer
-        ai_context:
-          synonyms:
-            - "total customers"
-            - "customer base"
-
-relationships:
-  - name: orders_to_customers
-    from: orders
-    to: customers
-    from_columns: [customer_id]
-    to_columns: [id]
-
-metrics:
-  - name: revenue_per_customer
-    expression:
-      sql: SUM(orders.amount) / COUNT(DISTINCT customers.id)
-    description: Average revenue per customer
-    datatype: Decimal
-
-nonportable_extensions:
-  - vendor_name: SNOWFLAKE
-    data:
-      warehouse: ANALYTICS_WH
-```
-
----
-
 ## 10. AI 上下文结构（AI Context Structure）
 
-`ai_context` 可以是简单字符串，或者结构化对象：
-
-简单字符串：
+`ai_context` 可以是简单字符串：
 ```yaml
 ai_context: "orders, purchases, sales"
 ```
 
-结构化对象：
+或者是结构化对象：
 ```yaml
 ai_context:
   instructions: "Use this for sales analysis"
@@ -854,6 +756,7 @@ ai_context:
 ```
 
 推荐字段：
+
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `instructions` | string | 给 AI 的使用提示 |
@@ -862,32 +765,3 @@ ai_context:
 
 ---
 
-## 11. 版本历史
-
-未发布开发版本内重要变更、迁移影响见 `docs/spec_changes.md`。
-- **0.3.0.dev0**（未发布）：下一个小版本，schema 仍可变，不要生产依赖。
-  - 替代 `0.2.0.dev0`；不存在正式 0.2.0 版本。标记 `0.2.0.dev0` 的文档需要升级为 `0.3.0.dev0`。
-  - `source` 支持 `kind: table` + `identifier` 列表；字符串形式 source 保留不变；消费方拒绝不识别的 kind。
-  - 破坏性变更：`custom_extensions` 重命名为 `nonportable_extensions`；`data` 是对象，不再是 JSON 字符串；`data` 内日期、时间戳、非有限浮点数属于 schema 错误。
-  - 破坏性变更：表达式内 `dialects` 重命名为 `nonportable_dialects`；条目结构不变。
-  - 破坏性变更：`nonportable_dialects` 里面的 `OSSIE_SQL_2026` 不再特殊；顶层 `sql` 才是唯一可移植形式。
-  - 破坏性变更：文档根直接放一个模型，移除 `semantic_model` 数组包裹。
-  - 破坏性变更：`OSSIE_SQL_2026` 的 `DATEDIFF` 按跨越边界计数（`DATEDIFF(month, '2015-12-31', '2016-01-01')` 结果为 1）；引擎行为不一致时要等价改写。
-  - 破坏性变更：`ROUND(x, d)` 四舍五入远离 0；`/` 是真除法（`5 / 2 = 2.5`）。
-  - 破坏性变更：`EXTRACT` / `DATE_PART` 的 `DAYOFWEEK` 遵循 ISO 8601：周一=1，周日=7。
-  - 破坏性变更：`GREATEST`、`LEAST` 遵循 SQL:2023，任意参数为 NULL 结果为 NULL；行为不一致的引擎要等价改写。
-  - 破坏性变更：指标、主键、唯一键、关联列引用的是数据集字段，不是源列；模型级指标必须 `dataset.field`，数据集级指标裸写字段名；旧转换器如果直接读源列，需要修正解析逻辑。
-  - 数据集级指标可以写 `source.column` 引用源列。
-  - 模型级指标可以 `AGG(dataset.metric)` 引用数据集级指标。
-  - 破坏性变更：主键、唯一键不能重复字段；大小写不敏感，`[email, EMAIL]` 非法；重复定义同一个唯一键是警告。
-  - 数据集级指标可以在 source 是度量关系时 `AGG(source.measure)`；字段不能引用度量列。
-  - 关联支持 `cardinality`：`ManyToOne`（默认）、`OneToMany`、`OneToOne`；默认假设多方在 from 的工具需要读取这个标记。
-  - 字段、指标增加 `display_name`、`extended_metadata`；包含 `group_labels`、`hidden`；指标增加 `desired_direction`；字段增加 `default_aggregation`、`default_time_granularity`；这些元数据不改变查询结果。
-- **0.1.1（2025-12-11）**：初始发布
-  - 基础语义模型结构
-  - 数据集、关联、字段、指标支持
-  - 多方言指标表达式
-  - 厂商扩展框架
-  - Agent 上下文支持
-
----

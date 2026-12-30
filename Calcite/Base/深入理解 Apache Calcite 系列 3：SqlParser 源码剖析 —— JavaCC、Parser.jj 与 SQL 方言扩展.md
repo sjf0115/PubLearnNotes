@@ -8,7 +8,6 @@
 ## 1. 场景引入
 
 两个真实需求把你逼到 Parser 层：
-
 - 平台要支持 `SHOW TABLES LIKE 'ods_%'` 这类管理语法——标准 SQL 里没有，Calcite 默认 Parser 直接抛 `SqlParseException`；
 - 你想给 SQL 加一个私有 hint 语法 `SELECT /*+ ROUTE(slave) */ ...` 的强结构化版本。
 
@@ -17,7 +16,6 @@
 ## 2. SqlNode 家族：语法树的解剖学
 
 Parse 的产物是一棵 `SqlNode` 树。核心家族（`org.apache.calcite.sql` 包）：
-
 ```
 SqlNode (抽象基类: pos, getKind(), unparse(), accept(visitor))
 ├── SqlCall            —— 一切"操作符+操作数"结构
@@ -33,7 +31,6 @@ SqlNode (抽象基类: pos, getKind(), unparse(), accept(visitor))
 ```
 
 三个关键设计：
-
 **（1）SqlKind 是"语法类别"的统一枚举。** `SqlNode.getKind()` 返回 `SqlKind.SELECT/JOIN/IDENTIFIER/PLUS/...`。遍历时按 Kind 分派比 instanceof 更稳（第 4/12 篇的校验器、第 14 篇的转换器都靠它）。注意 Kind 有归属分类：`SqlKind.AGGREGATE_FUNCTIONS`、`SqlKind.COMPARISON` 等 EnumSet 让"这是不是聚合函数"这类判断一行搞定。
 
 **（2）SqlCall 的操作数分两栏。** `operandList`（位置操作数，如 `a+b` 的 a、b）与 `keywordList`（关键字槽位，如 SqlSelect 的 FROM/WHERE/GROUP BY）。SqlSelect 之所以特化成独立类，就因为 SELECT 的槽位太多且语义固定——`getSelectList()/getFrom()/getWhere()` 等访问器背后都是 keywordList 的固定下标。
@@ -139,7 +136,7 @@ SqlParser.parseQuery
 - **表达式解析是优先级驱动的**：`Expression → AndExpression → ... → UnaryExpression → PrimaryExpression`，每层对应一档优先级，`a + b * c` 的树形由产生式层级天然决定，不需要运行期算优先级。
 - **SqlParserPos 全程跟踪**：每个节点记录行列号（含跨行区间）。报错信息 `Encountered "FROM" at line 1, column 12` 就来自这里。自定义语法时**务必把 pos 传对**，否则用户报错定位全乱（第 9 节坑 3）。
 
-产物自检工具：`SqlNode.toSqlString(SqlDialect)` 反向输出 SQL（unparse）。**parse→unparse 往返一致性**是验证解析正确性的最廉价手段：
+产物自检工具：`SqlNode.toSqlString(SqlDialect)` 反向输出 SQL（unparse）。**parse→unparse 往返一致性** 是验证解析正确性的最廉价手段：
 
 ```java
 SqlNode n = parser.parseQuery(sql);

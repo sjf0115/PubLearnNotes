@@ -34,6 +34,7 @@
     <artifactId>calcite-core</artifactId>
     <version>1.42.0</version>
   </dependency>
+
   <!-- 日志：Calcite 用 slf4j，绑定一个简单实现便于观察 -->
   <dependency>
     <groupId>org.slf4j</groupId>
@@ -119,7 +120,6 @@ public class MemoryTable extends AbstractTable implements ScannableTable {
 ```
 
 装配三张表的工具类（数据集见 3.2；DATE 用 `int`（epoch day）、DECIMAL 用 `BigDecimal`，这是 Calcite 内部约定，第 9 篇详述）：
-
 ```java
 package com.example.calcite;
 

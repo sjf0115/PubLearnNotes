@@ -249,37 +249,41 @@ datasets:
 
 ## 5. 字段（Fields）
 
+> 字段本来就是用来"命名源列"。
+
 字段代表行级属性，可用于分组、过滤以及指标表达式中；字段可以是简单列引用，也可以是计算表达式。同一个数据集内，字段名和数据集级指标名共用同一个命名空间，因此字段名称 **严禁** 与该数据集下数据集级的指标名称重名（参见【指标作用域】）。
 
 ### 5.1 结构定义
 
-| 字段 | 类型 | 是否必填 | 说明 |
-|------|------|----------|------|
-| `name` | string | 是 | 数据集内唯一标识 |
-| `expression` | object | 是 | 表达式定义，支持方言 |
-| `dimension` | object | 否 | 维度元数据（例如 `is_time` 标记） |
-| `label` | string | 否 | 分类标签 |
-| `display_name` | string | 否 | 前端展示名称；不是标识符，引用仍然使用 `name` |
-| `description` | string | 否 | 可读描述 |
-| `datatype` | string（枚举） | 否 | 字段逻辑数据类型，参考【数据类型】 |
-| `ai_context` | string / object | 否 | AI 附加上下文（同义词） |
-| `extended_metadata` | object | 否 | 不改变查询结果的元数据；参见【扩展元数据】 |
-| `nonportable_extensions` | array | 否 | 厂商自定义扩展 |
+| 字段 | 类型 | 是否必填 | 说明                         |
+|------|------|----------|----------------------------|
+| `name` | string | 是 | 数据集内字段唯一标识                 |
+| `expression` | object | 是 | 表达式定义，支持方言                 |
+| `dimension` | object | 否 | 维度元数据（例如 `is_time` 标记）     |
+| `label` | string | 否 | 分类标签                       |
+| `display_name` | string | 否 | 面向用户展示的名称，用于替代 `name`。不是标识符，引用时仍使用 `name` |
+| `description` | string | 否 | 供人阅读的描述  |
+| `datatype` | string（枚举） | 否 | 该字段的逻辑数据类型，参考【数据类型】         |
+| `ai_context` | string / object | 否 | 供 AI 工具使用的附加上下文（例如同义词） |
+| `extended_metadata` | object | 否 | 不会改变查询结果的元数据；参见【扩展元数据】      |
+| `nonportable_extensions` | array | 否 | 厂商自定义扩展属性  |
 
 #### 5.1.1 expression
 
-使用 `sql` 作为主要、可移植的表达式。可选的厂商专属变体可以放在 `nonportable_dialects` 中提供（参见下方多方言示例）。`nonportable_dialects` 里的条目有助于保证转换器来回转换的一致性，但这些内容本身的语义不受 Ossie 规范约束。
+`expression` 使用 `sql` 定义一个表达式。可选的厂商专属变体可以放在 `nonportable_dialects` 中提供（参见下方多方言示例）。`nonportable_dialects` 里的条目有助于保证转换器来回转换的一致性，但这些内容本身的语义不受 Ossie 规范约束。
 ```
 expression:
   sql: "customer_id"  # 标准可移植 OSSIE_SQL_2026
 ```
 
 要点：
-- 使用标量 SQL 表达式，不能包含聚合。
-- 可以是简单列引用，也可以是计算表达式（`first_name || ' ' || last_name`）。
-- 顶层 `sql` 是唯一可移植形式；`nonportable_dialects` 不能替代它。
-- 标识符引用数据集 `source` 的原始列，不能是其他字段；
-- 禁止引用 `source` 里的度量列：字段本身不是度量。数据集级指标可以用 `AGG(source.measure)` 引用度量。生成 SQL 的消费方必须校验这条规则。
+- 字段表达式 `expression` 必须是标量 SQL 表达式，不含任何 **聚合**。它描述的是"一行数据里这个值是什么"，用途是分组、过滤、参与指标计算。
+- 可以是简单列引用(`customer_id`)，也可以是计算表达式（`first_name || ' ' || last_name`）。
+- 可选的顶层 `sql` 是主要的可移植形式，使用 `OSSIE_SQL_2026` 编写。
+- 顶层 `sql` 与 `nonportable_dialects` 至少必须存在一个；二者均可独立存在。`sql` 是唯一的可移植形式。`nonportable_dialects` 中的条目不能替代它。
+- `sql` 中的标识符引用的是数据集 `source` 指向表/视图的原始列，不能是数据集声明的字段 `fields`；
+- 字段表达式禁止引用 `source` 指向表/视图里的度量列，因为字段本身就不是度量。数据集级指标可以用 `AGG(source.measure)` 引用度量。生成 SQL 的消费方必须校验这条规则。
+  - 禁止的是 measure column（度量列）。"度量列"是指已经被定义为聚合语义的东西——你在字段表达式里对它做聚合（如 SUM(amount)），或者把它当作已经聚合好的结果来引用。
 - 同一个字段可以提供多方言版本。
 
 #### 5.1.2 dimension

@@ -672,24 +672,30 @@ nonportable_extensions:
 
 ## 9. 名称解析（Name Resolution）
 
+> 字段(表达式)只能引用本数据集的非度量源列；数据集作用域指标可引用本数据集字段、`source.column` 非度量列，以及 `AGG(source.measure)` 源度量；模型级指标只能用 `dataset.field` 引用字段，或用 `AGG(dataset.metric)` 复用数据集级指标。
+
+除数据集自身字段和数据集级指标外，其他对象不能穿透数据集访问源列；
+
 Ossie 模型三层名称：
-- **源列**：由数据集所引用的表、视图或者是 `source` 中查询。Ossie 文档不会声明这些列。如果数据源是度量关系（measure relation），它的部分列属于度量值；这类列 **只能由数据集维度的指标在 `AGG` 内部引用**。
+- **源列**：数据集 `source` 引用的表、视图或者查询中的源列。如果 `source` 是度量关系（measure relation），那么它的部分列属于度量值；这类列 **只能由数据集作用域指标在 `AGG` 内部引用**。
 - **数据集字段**：在数据集的 `fields` 中显式声明的字段。每个字段都基于该数据集的源列来定义，逻辑上和视图的 `SELECT` 列表一样：只能引用 `FROM` 子句对应的列。数据集字段就是这个数据集对外的公开接口。
-- **指标**：分为数据集级指标（`datasets[].metrics`）和模型级指标(`metrics`)，二者都基于数据集字段定义。数据集级指标还可以直接使用本数据集的源列，写法为 `source.column`，并可以通过 `AGG(source.measure)` 对源度量列做聚合计算。
+- **指标**：分为数据集作用域指标（`datasets[].metrics`）和模型作用域指标(`metrics`)，二者都基于数据集字段定义。数据集作用域指标还可以直接以 `source.column` 的形式使用本数据集的源列，并可以通过 `AGG(source.measure)` 对源度量列做聚合计算。
 
-除了数据集自己的字段、数据集级指标，外部不能穿透数据集直接访问源列。数据集没有声明字段时，主键、关联、模型级指标都无法引用它。
+除了数据集自己的字段、数据集作用域指标，外部不能穿透数据集直接访问源列。数据集没有声明字段时，键、关联关系、模型作用域指标都无法引用它（但该数据集自身的数据集作用域指标仍可访问源列）。
 
-| 名称出现位置 | 指向对象 |
-|---|---|
-| 字段 `expression` | 同数据集源列，且不能是度量列 |
-| `primary_key`、`unique_keys` | 同数据集字段 |
-| `relationships.from_columns` | `from` 数据集字段 |
-| `relationships.to_columns` | `to` 数据集字段 |
-| 数据集级指标表达式 | 无限定：本数据集字段；`source.column`：源列；`AGG` 内：源度量 `source.measure` |
-| 模型级指标表达式 | `dataset.field`：指定数据集字段；`AGG` 内：数据集级指标 `dataset.metric` |
+| 名称出现位置  | 指向对象  |
+|-------------|-----------|
+| 字段表达式 `expression` | 同数据集源列，且不能是度量列  |
+| `datasets[].primary_key`、`datasets[].unique_keys` | 同数据集字段  |
+| `relationshipsp[].from_columns` | `from` 数据集字段  |
+| `relationships[].to_columns` | `to` 数据集字段  |
+| 数据集作用域指标表达式 `expression` (`datasets[].metrics`)   | `不带限定符的名称`：本数据集字段；`source.column`：该数据集 `source` 中的非度量列；`AGG`：该数据集 `source` 中的度量列，使用 `source.measure` 形式限定； |
+| 模型作用域指标表达式 `expression` (模型根节点 `metrics`)  | `dataset.field`：指定数据集字段；`AGG`：数据集作用域指标 `dataset.metric`，使用 `dataset.metric` 限定。|
+
+> **度量列是携带聚合计算和源行身份的特殊列，不是普通数值列；**
 
 示例：数据集把源列 `o_totalprice` 包装成字段 `total_amount`：
-```
+```yaml
 datasets:
   - name: orders
     source: sales.public.orders   # 源列：o_orderkey, o_custkey, o_totalprice, total_cents
@@ -721,19 +727,22 @@ metrics:
       sql: SUM(orders.total_usd)   # 字段，不是源列
 ```
 
-下面这些写法非法：
-- `SUM(orders.o_totalprice)`、`from_columns: [o_custkey]`：它们是源列，不是暴露字段。
-- 模型级指标写 `SUM(total_usd)`：模型级指标必须带数据集限定。
-- 数据集指标写 `SUM(o_totalprice)`：裸名称必须指向字段，要写 `SUM(source.o_totalprice)`。
+在这个模型中下面这些写法是非法的：
+- `SUM(orders.o_totalprice)`、`from_columns: [o_custkey]`：因为 `o_totalprice` 和 `o_custkey` 是源列，不是 `orders` 的声明字段。
+- 模型作用域指标写 `SUM(total_usd)`：因为即使只有一个数据集包含同名字段，作用域指标表达式也必须使用数据集名称限定字段名。
+- 在 `orders` 上声明的数据集作用域指标 `SUM(o_totalprice)`：数据集作用域指标中的不带限定符名称必须是已声明的字段。若要引用源列，应写成 `SUM(source.o_totalprice)`。
 
-如果字段和源列同名：字段表达式内部该名字指向源列；其余位置指向字段。数据集级指标仍然可以用 `source.amount` 访问源列。
+如果字段与源列同名，例如字段 `amount` 定义为 `amount`，那么：
+- 在该数据集的字段表达式内部，名称指向源列；
+- 在其他所有位置，名称指向字段；
+- 数据集作用域指标仍可通过 `source.amount` 引用源列。
 
-直接面向源表生成 SQL 的消费方，需要把字段引用替换成字段表达式，`source.column` 替换成原始列。例如 `SUM(orders.total_amount)` 编译为 `SUM(o_totalprice)`；`AGG(source.total_revenue)` 编译为 `AGG(total_revenue)`。
+如果消费方直接针对源表生成 SQL，而不是针对声明字段的语义层生成 SQL，则必须进行替换：每个字段引用替换为该字段的表达式，每个 `source.column` 引用替换为 `column`。例如 `SUM(orders.total_amount)` 编译为在 `sales.public.orders` 上执行的 `SUM(o_totalprice)`；而数据集作用域的：`AGG(source.total_revenue)` 会编译为在该数据集 `source` 上执行的： `AGG(total_revenue)`。
 
 当前版本不支持：
-- 字段表达式引用其他字段（同数据集或跨数据集）
-- 指标引用另一个指标（模型级指标通过 `AGG(dataset.metric)` 除外）
-- 把另一个数据集作为 `source`
+- 字段表达式引用其他字段，无论位于同一数据集还是跨数据集；
+- 指标表达式引用其他指标，唯一例外是模型作用域指标通过 `AGG(dataset.metric)` 计算数据集作用域指标；
+- 把另一个数据集作为 `source`。
 
 未来版本可能增加这些能力。
 
@@ -768,4 +777,3 @@ ai_context:
 | `examples` | array | 示例查询问句、使用场景 |
 
 ---
-

@@ -387,14 +387,14 @@ graph LR
 
 于是作用域成了一种「倒逼机制」：它推着你把跨数据集的比率 **显式地命名和定义**，而不是把它们隐藏在 `orders` 的指标列表里，让消费方误以为该指标具有订单粒度含义。
 
-## 11. 一套在任何环境都能跑的验证协议
+## 11. 可在任意环境中执行的实操校验流程
 
-上游文档定义了交换格式与语义，但**并没有**规定某个命令行工具或某个必须调用的校验器。所以我们不去编造命令，而是给出一套协议，你用现有用来校验 Ossie YAML 和查询数仓表的工具就能执行。
+上游文档定义了交换格式和语义，但没有规定具体的命令行工具，也没有要求必须使用某个校验器调用方式。因此，这里不虚构命令，而是给出一套协议；你可以使用现有工具校验 Ossie YAML，并查询数仓中的表。
 
 ### 11.1 协议步骤
 
-1. **把夹具数据行载入**两张由你 `source` 指针命名的表里。用你的数据库支持的任何方式。（略去的细节：具体载入语句取决于数据库。）
-2. **不 join，直接在 `orders` 上核对基线数字**：
+1. 把测试数据样例中的数据加载到两个表中，表名与 `source` 引用保持一致。可以使用数据库支持的任意方式完成加载。具体加载语句取决于数据库，这里不展开。
+2. 不进行关联 join，直接在 `orders` 表上验证基线数值：
 	```sql
 	SELECT
 	  SUM(net_amount) AS total_net_amount,
@@ -402,7 +402,7 @@ graph LR
 	  SUM(net_amount) / COUNT(order_id) AS avg_order_value
 	FROM orders;
 	```
-	夹具上的预期结果：`160`、`2`、`80`。
+   测试数据样例上的预期结果：`160`、`2`、`80`。
 3. **通过 join 上 `order_lines` 复现扇出陷阱**：
 	```sql
 	SELECT
@@ -410,7 +410,7 @@ graph LR
 	FROM orders o
 	JOIN order_lines l ON o.order_id = l.order_id;
 	```
-	夹具上的预期结果：`260`。
+   测试数据样例上的预期结果：`260`。
 4. **核对跨数据集比率（每行营收）**：
 	```sql
 	SELECT
@@ -420,24 +420,24 @@ graph LR
 	FROM orders o
 	JOIN order_lines l ON o.order_id = l.order_id;
 	```
-	夹具上的预期结果：revenue `160`、line_count `3`、revenue_per_line `160/3`。
-5. **用上文的矩阵复核 Ossie 表达式的合法性**。这是一次规范合规检查。如果某个指标表达式违反了作用域规则，就**去改 YAML**，而不是指望下游消费者替你脑补意图。
+   测试数据样例上的预期结果：revenue `160`、line_count `3`、revenue_per_line `160/3`。
+5. 使用本文前面的解析矩阵检查 Ossie 表达式是否合法。这是规范符合规检查。如果指标表达式违反作用域规则，应修改 YAML，而不是依赖消费方自行理解你的意图。
 
-这套协议给你的信心是：在你引入任何语义层实现之前，你的指标定义就已经和你意图的业务含义对上了。
+套流程能让你在引入任何语义层实现之前，确认指标定义与预期业务含义一致。
 
-## 12. 我如何判定一个指标在 Ossie 里「正确的家」
+## 12. 我如何判断指标在 Ossie 中的正确归属
 
-对每个团队都没有唯一正确答案，但规范确实给出了硬边界，能让你做出一致的决策。
+并非每个团队都有唯一答案，但规范给出了明确边界，能够帮助你做出一致的决策。
 
-### 12.1 当数据集掌握粒度时，就放进数据集作用域
+### 12.1 当数据集拥有该粒度时，放在数据集作用域
 
-如果一个指标天然就该在某个数据集的粒度上定义，数据集作用域就是它合适的家。订单上的总营收归 orders，订单数归 orders；一个「完成率」（完成订单数除以总订单数）也归 orders——前提是它所有输入都是订单字段。
+如果指标天然按照该数据集的粒度定义，数据集作用域就是正确位置。订单上的总收入归 orders，订单数归 orders；一个「完成率」（完成订单数除以总订单数）也归 orders，前提是它所有输入都是订单字段。
 
-数据集作用域还能让指标**紧贴它所依赖的字段**。因为在同一个数据集里，字段和数据集指标**共享一个命名空间**，所以如果你不小心让某个指标名和字段名撞了，还能得到一次**早期的撞名检查**。
+数据集作用域还能让指标与其使用的字段保持紧密关联。因为在同一个数据集里，字段和数据集指标**共享一个命名空间**，所以如果你不小心让某个指标名和字段名撞了，还能得到一次**早期的撞名检查**。
 
-### 12.2 当指标必须靠关系才有意义时，就放进模型作用域
+### 12.2 当指标必须靠关联关系才有意义时，就放进模型作用域
 
-如果一个指标需要来自多个数据集的数据，模型作用域就是那个合规的家。哪怕你心里把它当成「一个订单指标」，Ossie 在意的也是**表达式引用了什么**，而不是它出现在哪块仪表盘上。
+如果一个指标需要来自多个数据集的数据，模型作用域就是符合规范的位置。哪怕你心里把它当成「一个订单指标」，Ossie 在意的也是**表达式引用了什么**，而不是它出现在哪块仪表盘上。
 
 模型作用域也是你能使用显式复用模式 `AGG(dataset.metric)` 的地方。它让你既能避免重复定义，又守住了「数据集指标才是基础度量」这个理念。
 
@@ -448,22 +448,6 @@ graph LR
     C --> D["靠挪位置或改写来修复 引用跨了数据集就挪到模型作用域 需要复用就在模型作用域用 AGG 组合数据集指标"]
 ```
 
-*图 4：针对一个报错的指标表达式、按作用域排查的流程*
+> *图 4：针对一个报错的指标表达式、按作用域排查的流程*
 
 ---
-
-## 参考来源
-
-- [Apache Ossie 核心规范（pinned revision b796238b4b296aa0817274dfef6f10d59952805b）](https://github.com/apache/ossie/blob/b796238b4b296aa0817274dfef6f10d59952805b/core-spec/spec.md)
-- [Ossie 模型的关系查询接口（pinned revision b796238b4b296aa0817274dfef6f10d59952805b）](https://github.com/apache/ossie/blob/b796238b4b296aa0817274dfef6f10d59952805b/core-spec/relational_semantics.md)
-- [重要规范变更（pinned revision b796238b4b296aa0817274dfef6f10d59952805b）](https://github.com/apache/ossie/blob/b796238b4b296aa0817274dfef6f10d59952805b/docs/spec_changes.md)
-- [Dremio 开发者知识库：Apache Ossie](https://developer.dremio.com/kb/apache-ossie/)
-- [Dremio 博客：用 Apache Ossie 转换器迁移语义模型](https://www.dremio.com/blog/migrating-semantic-models-with-apache-ossie-converters/)
-- [Dremio 博客：在 CI 中测试 Apache Ossie 语义模型](https://www.dremio.com/blog/testing-apache-ossie-semantic-models-in-ci/)
-
-## 继续下一篇示例
-
-- [用 YAML 构建你的第一个 Apache Ossie 语义模型](https://www.dremio.com/blog/build-your-first-apache-ossie-semantic-model-in-yaml/)
-- [在 Apache Ossie 中编写可移植的 SQL 表达式](https://www.dremio.com/blog/writing-portable-sql-expressions-in-apache-ossie/)
-
-> 原文链接：[Where should a metric live in Apache Ossie: dataset scope vs model scope](https://www.dremio.com/blog/where-should-a-metric-live-in-apache-ossie-dataset-scope-vs-model-scope/) · 作者 Alex Merced · Dremio Blog · 发布于 2026-12-17。本文为完整中文翻译整理，术语已统一，四张示意图由原文 SVG 转写为 Mermaid。
